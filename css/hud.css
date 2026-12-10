@@ -181,21 +181,28 @@
 
 .sp-dot.show { display: flex; }
 
-/* Boss 專屬血條與架勢條 */
+/* Boss 專屬血條與架勢條（移至底部中央，不遮擋上方狀態列與中央戰鬥區） */
 #boss-hud {
   display: none;
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 64px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 25;
-  width: min(320px, 68vw);
+  width: min(300px, 46vw);
   padding: 6px 10px;
   pointer-events: none;
   border-color: rgba(251, 191, 36, 0.55);
 }
 
 #boss-hud.show { display: block; }
+
+@media (max-width: 520px) {
+  #boss-hud {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 144px);
+    width: min(300px, 86vw);
+  }
+}
 
 .boss-hud-name {
   font-size: 11px;
@@ -263,17 +270,18 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* 底部控制區 */
+/* 底部控制區（右下：技能攻擊區 + 最右側靠牆垂直藥水欄） */
 #hud-bottom {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
   z-index: 20;
-  padding: 0 calc(env(safe-area-inset-right, 0px) + 10px) calc(env(safe-area-inset-bottom, 0px) + 10px) calc(env(safe-area-inset-left, 0px) + 10px);
+  padding: 0 calc(env(safe-area-inset-right, 0px) + 8px) calc(env(safe-area-inset-bottom, 0px) + 10px) calc(env(safe-area-inset-left, 0px) + 10px);
   display: flex;
   justify-content: flex-end;
   align-items: flex-end;
+  gap: 7px;
   pointer-events: none;
 }
 
@@ -324,30 +332,27 @@
   pointer-events: none;
 }
 
-/* 底部中央雙圓圈藥水欄 */
+/* 最右側靠牆垂直藥水欄 */
 #potion-bar {
-  position: fixed;
-  left: 50%;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
-  transform: translateX(-50%);
   pointer-events: auto;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   background: rgba(15, 23, 42, 0.74);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  padding: 5px 9px;
+  padding: 6px 5px;
   border-radius: 99px;
 }
 
 .pot-btn {
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.28);
   background: rgba(30, 41, 59, 0.92);
   color: #fff;
-  font-size: 18px;
+  font-size: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -455,5 +460,8 @@
   .btn-dodge { width: 44px; height: 44px; }
   .btn-main-atk, .btn-main-talk, .btn-main-chest { width: 52px; height: 52px; border-radius: 14px; }
   .act-btn .ico { font-size: 15px; }
-  .pot-btn { width: 36px; height: 36px; font-size: 15px; }
+  .pot-btn { width: 32px; height: 32px; font-size: 14px; }
+  .pot-cfg { width: 22px; height: 22px; font-size: 11px; }
+  #potion-bar { padding: 5px 4px; gap: 5px; }
+  #boss-hud { width: min(260px, 42vw); padding: 4px 8px; }
 }

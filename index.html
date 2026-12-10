@@ -71,18 +71,8 @@
     <div id="joy-zone"><div id="joy-knob"></div></div>
   </div>
 
-  <!-- 底部操作區 -->
+  <!-- 底部操作區（右下：技能攻擊區 + 最右側靠牆垂直藥水欄） -->
   <div id="hud-bottom">
-    <div id="potion-bar">
-      <button id="pot-btn-0" class="pot-btn" onclick="useEquippedPotion(0)" title="藥水1 (Q)">
-        <span id="pot-ico-0">🧪</span><span id="pot-cnt-0" class="pot-cnt">3</span>
-      </button>
-      <button id="pot-btn-1" class="pot-btn" onclick="useEquippedPotion(1)" title="藥水2 (E)">
-        <span id="pot-ico-1">💨</span><span id="pot-cnt-1" class="pot-cnt">2</span>
-      </button>
-      <button class="pot-cfg" onclick="openPotionModal()" title="配置藥水">⚙</button>
-    </div>
-
     <div id="action-cluster">
       <div class="skill-row">
         <button id="skill-btn-0" class="act-btn btn-skill" onclick="bufferOrCastSkill(0)">
@@ -107,6 +97,16 @@
           <span id="main-act-ico" class="ico">⚔️</span><span id="main-act-lbl" class="lbl">攻擊</span>
         </button>
       </div>
+    </div>
+
+    <div id="potion-bar">
+      <button id="pot-btn-0" class="pot-btn" onclick="useEquippedPotion(0)" title="藥水1 (Q)">
+        <span id="pot-ico-0">🧪</span><span id="pot-cnt-0" class="pot-cnt">3</span>
+      </button>
+      <button id="pot-btn-1" class="pot-btn" onclick="useEquippedPotion(1)" title="藥水2 (E)">
+        <span id="pot-ico-1">💨</span><span id="pot-cnt-1" class="pot-cnt">2</span>
+      </button>
+      <button class="pot-cfg" onclick="openPotionModal()" title="配置藥水">⚙</button>
     </div>
   </div>
 
