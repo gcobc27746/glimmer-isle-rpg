@@ -55,7 +55,8 @@
     currentSkillTab: 'flame',
     worldMapZoom: 1,
     unseenGearCount: 0,
-    selectedGearId: null,
+    gearFilter: 'all',
+    selectedGearRef: null, // { source: 'equipped'|'inventory', slot?: string, id?: string }
     selectedShopGearId: null,
     shopGearStock: [],
     hitStopTimer: 0,

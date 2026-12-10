@@ -26,8 +26,8 @@
     return affixes.map(id => {
       const a = RPG.data.AFFIXES[id];
       if (!a) return '';
-      const cls = isNewSide ? (otherSet.has(id) ? '' : 'gain') : (otherSet.has(id) ? '' : 'loss');
-      const mark = isNewSide ? (otherSet.has(id) ? '' : '＋ ') : (otherSet.has(id) ? '' : '－ ');
+      const cls = isNewSide === null ? '' : (isNewSide ? (otherSet.has(id) ? '' : 'gain') : (otherSet.has(id) ? '' : 'loss'));
+      const mark = isNewSide === null ? '' : (isNewSide ? (otherSet.has(id) ? '' : '＋ ') : (otherSet.has(id) ? '' : '－ '));
       return '<div class="affix-chip ' + cls + '"><b style="color:' + a.color + ';">' + mark + a.tag + '</b><div style="color:#cbd5e1;">' + a.desc + '</div></div>';
     }).join('');
   }
@@ -92,58 +92,154 @@
     return '<div class="compare-box"><div class="compare-grid">' + leftCol + rightCol + '</div>' + actionsHtml + '</div>';
   }
 
+  function renderEquippedDetail(item, slot) {
+    const r = RPG.data.RARITIES[item.rarity] || RPG.data.RARITIES.common;
+    const sInfo = RPG.data.EQUIP_SLOTS[slot];
+    const st = item.stats || {};
+    return '<div class="detail-header">' +
+        '<div class="detail-title" style="color:' + r.color + ';">' + item.ico + ' ' + item.name +
+          ' <span class="detail-badge" style="color:' + r.color + ';">' + r.name + ' ' + sInfo.name + ' Lv.' + item.level + '</span></div>' +
+        '<span style="font-size:10px;color:#94a3b8;">已裝備</span>' +
+      '</div>' +
+      '<div style="display:flex;flex-direction:column;gap:3px;">' +
+        formatSingleStat('⚔️ 攻擊', st.atk) +
+        formatSingleStat('❤️ 生命', st.maxHp) +
+        formatSingleStat('🛡️ 防禦', st.def) +
+        formatSingleStat('💥 暴擊', st.crit, true) +
+        formatSingleStat('💨 移速', st.speed) +
+      '</div>' +
+      renderAffixList(item.affixes, null, null) +
+      '<div class="compare-actions">' +
+        '<button class="btn-secondary" onclick="doUnequipSlot(\'' + slot + '\')">⬇️ 卸下至背包</button>' +
+      '</div>';
+  }
+
   function renderGearModal() {
     const $ = RPG.$;
     const st = RPG.state;
     const player = st.player;
     const RARITIES = RPG.data.RARITIES;
     const SLOTS = RPG.data.EQUIP_SLOTS;
+    const sel = st.selectedGearRef;
 
-    // 玩家總屬性摘要
-    $('gear-summary').textContent =
-      '⚔️ATK ' + player.atk + ' ｜ ❤️HP ' + player.maxHp + ' ｜ 🛡️DEF ' + player.def +
-      ' ｜ 💥暴擊 ' + Math.round(player.critChance * 100) + '% ｜ 💰' + player.gold + 'G';
-
-    // 1. 三個裝備欄
+    // 1. 左上：已裝備 3 格（僅顯示圖示 + 稀有度邊框，點擊查看詳情）
     $('equip-slots-row').innerHTML = ['weapon', 'armor', 'accessory'].map(slot => {
       const sInfo = SLOTS[slot];
       const item = player.equipment[slot];
+      const isSel = sel && sel.source === 'equipped' && sel.slot === slot;
       if (!item) {
-        return '<div class="equip-slot-card"><div class="eq-ico" style="opacity:0.4;">' + sInfo.ico + '</div>' +
-          '<div class="eq-name" style="color:#64748b;">' + sInfo.name + '空置</div><div class="eq-sub">點選下方裝備</div></div>';
+        return '<div class="gear-tile empty" title="' + sInfo.name + '（空置）">' +
+          '<span class="tile-ico">' + sInfo.ico + '</span>' +
+          '<span class="tile-slot-lbl">' + sInfo.name + '</span></div>';
       }
       const r = RARITIES[item.rarity] || RARITIES.common;
-      const afTag = item.affixes.length > 0 ? RPG.data.AFFIXES[item.affixes[0]].tag : '基礎屬性';
-      return '<div class="equip-slot-card" style="border-color:' + r.color + ';background:' + r.bg + ';" onclick="doUnequipSlot(\'' + slot + '\')" title="點擊卸下至背包">' +
-        '<div class="eq-ico">' + item.ico + '</div>' +
-        '<div class="eq-name" style="color:' + r.color + ';">' + item.name + '</div>' +
-        '<div class="eq-sub">' + afTag + ' (點卸下)</div></div>';
+      const dot = item.affixes && item.affixes.length > 0 ? '<span class="tile-affix-dot" style="color:' + r.color + ';">✦</span>' : '';
+      return '<div class="gear-tile' + (isSel ? ' selected' : '') + '" style="border-color:' + r.color + ';background:' + r.bg + ';" onclick="selectEquippedGear(\'' + slot + '\')" title="' + item.name + '">' +
+        dot +
+        '<span class="tile-ico">' + item.ico + '</span>' +
+        '<span class="tile-slot-lbl">' + sInfo.name + '</span>' +
+        '<span class="tile-lv">Lv' + item.level + '</span></div>';
     }).join('');
 
-    // 2. 並排數值比對卡片
-    const selItem = player.inventory.find(it => it.id === st.selectedGearId);
-    const cmpBox = $('gear-compare-area');
-    if (selItem) {
-      cmpBox.innerHTML = buildCompareHtml(player.equipment[selItem.slot], selItem, 'inventory');
+    // 2. 右上：角色總數值狀態（含裝備加成綠字）
+    const bAtk = player.atk - player.baseAtk;
+    const bHp = player.maxHp - player.baseMaxHp;
+    const bDef = player.def - player.baseDef;
+    const bCrit = Math.round((player.critChance - player.baseCrit) * 100);
+    const bSpd = player.speed - player.baseSpeed;
+    const mkStat = (lbl, val, bonus, suffix) =>
+      '<div class="stat-line"><span class="s-lbl">' + lbl + '</span><span class="s-val">' + val + (suffix || '') +
+      (bonus > 0 ? '<span class="s-bonus">+' + bonus + (suffix || '') + '</span>' : '') + '</span></div>';
+
+    $('gear-stats-list').innerHTML =
+      mkStat('⚔️ 攻擊', player.atk, bAtk) +
+      mkStat('❤️ 生命', player.maxHp, bHp) +
+      mkStat('🛡️ 防禦', player.def, bDef) +
+      mkStat('💥 暴擊', Math.round(player.critChance * 100), bCrit, '%') +
+      mkStat('💨 移速', player.speed, bSpd) +
+      '<div class="stat-line"><span class="s-lbl">💰 金幣</span><span class="s-val" style="color:#fde047;">' + player.gold + '</span></div>';
+
+    // 3. 中間：背包分類頁籤
+    const filter = st.gearFilter || 'all';
+    const counts = {
+      all: player.inventory.length,
+      weapon: player.inventory.filter(i => i.slot === 'weapon').length,
+      armor: player.inventory.filter(i => i.slot === 'armor').length,
+      accessory: player.inventory.filter(i => i.slot === 'accessory').length
+    };
+    const tabs = [
+      { key: 'all', label: '全部 (' + counts.all + ')' },
+      { key: 'weapon', label: '⚔️武器 (' + counts.weapon + ')' },
+      { key: 'armor', label: '🛡️護甲 (' + counts.armor + ')' },
+      { key: 'accessory', label: '💍飾品 (' + counts.accessory + ')' }
+    ];
+    $('bag-filter-tabs').innerHTML = tabs.map(t =>
+      '<button class="bag-tab' + (filter === t.key ? ' active' : '') + '" onclick="setBagFilter(\'' + t.key + '\')">' + t.label + '</button>'
+    ).join('');
+
+    // 4. 背包純圖示網格
+    $('inv-count').textContent = player.inventory.length + ' / 24';
+    const filtered = filter === 'all' ? player.inventory : player.inventory.filter(it => it.slot === filter);
+    const gridEl = $('gear-inv-grid');
+    if (filtered.length === 0) {
+      gridEl.innerHTML = '<div class="inv-empty-msg">' +
+        (player.inventory.length === 0 ? '背包目前為空，擊敗精英怪、開寶箱或找鐵匠購買裝備！' : '此分類目前沒有裝備') +
+        '</div>';
     } else {
-      cmpBox.innerHTML = '<div style="font-size:11px;color:#94a3b8;text-align:center;padding:6px;">👇 點選下方背包裝備，查看「目前裝備 vs 新裝備」數值與詞條比對</div>';
+      gridEl.innerHTML = filtered.map(it => {
+        const r = RARITIES[it.rarity] || RARITIES.common;
+        const isSel = sel && sel.source === 'inventory' && sel.id === it.id;
+        const dot = it.affixes && it.affixes.length > 0 ? '<span class="tile-affix-dot" style="color:' + r.color + ';">✦</span>' : '';
+        return '<div class="gear-tile' + (isSel ? ' selected' : '') + '" style="border-color:' + r.color + ';background:' + r.bg + ';" onclick="selectInvGear(\'' + it.id + '\')" title="' + it.name + '">' +
+          dot +
+          '<span class="tile-ico">' + it.ico + '</span>' +
+          '<span class="tile-lv">Lv' + it.level + '</span></div>';
+      }).join('');
     }
 
-    // 3. 背包清單
-    $('inv-count').textContent = player.inventory.length + ' / 24';
-    const invEl = $('gear-inv-list');
-    if (player.inventory.length === 0) {
-      invEl.innerHTML = '<div style="font-size:11.5px;color:#64748b;text-align:center;padding:12px;">背包目前為空，擊敗精英怪、開寶箱或找鐵匠購買裝備！</div>';
+    // 5. 底部：只有點擊到裝備時才顯示詳情／比對與操作面板
+    const detailEl = $('gear-detail-panel');
+    if (sel && sel.source === 'equipped' && player.equipment[sel.slot]) {
+      detailEl.classList.add('show');
+      detailEl.innerHTML = renderEquippedDetail(player.equipment[sel.slot], sel.slot);
+    } else if (sel && sel.source === 'inventory') {
+      const invItem = player.inventory.find(it => it.id === sel.id);
+      if (invItem) {
+        detailEl.classList.add('show');
+        const curItem = player.equipment[invItem.slot];
+        if (curItem) {
+          detailEl.innerHTML = buildCompareHtml(curItem, invItem, 'inventory');
+        } else {
+          // 該欄位空置時，簡潔呈現單張裝備數值卡片
+          const r = RARITIES[invItem.rarity] || RARITIES.common;
+          const sInfo = SLOTS[invItem.slot];
+          const is = invItem.stats || {};
+          detailEl.innerHTML =
+            '<div class="detail-header">' +
+              '<div class="detail-title" style="color:' + r.color + ';">' + invItem.ico + ' ' + invItem.name +
+                ' <span class="detail-badge" style="color:' + r.color + ';">' + r.name + ' ' + sInfo.name + ' Lv.' + invItem.level + '</span></div>' +
+              '<span style="font-size:10px;color:#fde047;font-weight:800;">售價 ' + invItem.sellPrice + 'G</span>' +
+            '</div>' +
+            '<div style="display:flex;flex-direction:column;gap:3px;">' +
+              formatSingleStat('⚔️ 攻擊', is.atk) +
+              formatSingleStat('❤️ 生命', is.maxHp) +
+              formatSingleStat('🛡️ 防禦', is.def) +
+              formatSingleStat('💥 暴擊', is.crit, true) +
+              formatSingleStat('💨 移速', is.speed) +
+            '</div>' +
+            renderAffixList(invItem.affixes, null, null) +
+            '<div class="compare-actions">' +
+              '<button class="btn-primary" onclick="doEquipGear(\'' + invItem.id + '\', false)">✅ 裝備</button>' +
+              '<button class="btn-danger" onclick="doSellGear(\'' + invItem.id + '\')">🗑️ 賣出 (+' + invItem.sellPrice + 'G)</button>' +
+            '</div>';
+        }
+      } else {
+        detailEl.classList.remove('show');
+        detailEl.innerHTML = '';
+      }
     } else {
-      invEl.innerHTML = player.inventory.map(it => {
-        const r = RARITIES[it.rarity] || RARITIES.common;
-        const sel = it.id === st.selectedGearId ? ' selected' : '';
-        const tags = it.affixes.map(a => '<span style="color:' + RPG.data.AFFIXES[a].color + ';">' + RPG.data.AFFIXES[a].tag + '</span>').join(' ');
-        return '<div class="inv-item' + sel + '" style="border-color:' + r.color + '88;" onclick="selectInvGear(\'' + it.id + '\')">' +
-          '<div><b style="color:' + r.color + ';">' + it.ico + ' ' + it.name + '</b> <span style="font-size:9.5px;color:#94a3b8;">[' + r.name + ' ' + SLOTS[it.slot].name + ']</span>' +
-          '<div style="font-size:9.5px;margin-top:2px;">' + (tags || '<span style="color:#64748b;">基礎裝備</span>') + '</div></div>' +
-          '<div style="font-size:10px;color:#fde047;font-weight:800;white-space:nowrap;">' + it.sellPrice + 'G</div></div>';
-      }).join('');
+      detailEl.classList.remove('show');
+      detailEl.innerHTML = '';
     }
   }
 
@@ -151,36 +247,58 @@
     RPG.ui.closeAllModals();
     RPG.state.isModalOpen = true;
     RPG.state.unseenGearCount = 0;
+    RPG.state.selectedGearRef = null; // 預設不展開詳情，點到裝備圖示才顯示
     RPG.SoundFX.play('ui');
-    if (!RPG.state.selectedGearId && RPG.state.player.inventory.length > 0) {
-      RPG.state.selectedGearId = RPG.state.player.inventory[0].id;
-    }
     renderGearModal();
     RPG.ui.updateHUD();
     RPG.$('gear-modal').classList.add('open');
   };
 
+  window.setBagFilter = function (cat) {
+    RPG.state.gearFilter = cat;
+    RPG.SoundFX.play('ui');
+    renderGearModal();
+  };
+
+  window.selectEquippedGear = function (slot) {
+    if (!RPG.state.player.equipment[slot]) return;
+    const cur = RPG.state.selectedGearRef;
+    if (cur && cur.source === 'equipped' && cur.slot === slot) {
+      RPG.state.selectedGearRef = null;
+    } else {
+      RPG.state.selectedGearRef = { source: 'equipped', slot };
+    }
+    RPG.SoundFX.play('ui');
+    renderGearModal();
+  };
+
   window.selectInvGear = function (id) {
-    RPG.state.selectedGearId = id;
+    const cur = RPG.state.selectedGearRef;
+    if (cur && cur.source === 'inventory' && cur.id === id) {
+      RPG.state.selectedGearRef = null;
+    } else {
+      RPG.state.selectedGearRef = { source: 'inventory', id };
+    }
     RPG.SoundFX.play('ui');
     renderGearModal();
   };
 
   window.doEquipGear = function (id, sellOld) {
     RPG.equipment.equipItem(id, !!sellOld);
-    RPG.state.selectedGearId = RPG.state.player.inventory.length > 0 ? RPG.state.player.inventory[0].id : null;
+    RPG.state.selectedGearRef = null;
     renderGearModal();
   };
 
   window.doUnequipSlot = function (slot) {
     if (RPG.equipment.unequipSlot(slot)) {
+      RPG.state.selectedGearRef = null;
       renderGearModal();
     }
   };
 
   window.doSellGear = function (id) {
     RPG.equipment.sellInventoryItem(id);
-    RPG.state.selectedGearId = RPG.state.player.inventory.length > 0 ? RPG.state.player.inventory[0].id : null;
+    RPG.state.selectedGearRef = null;
     renderGearModal();
   };
 

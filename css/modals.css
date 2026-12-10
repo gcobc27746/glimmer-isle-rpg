@@ -177,30 +177,212 @@
   resize: none;
 }
 
-/* 裝備欄、背包與並排比對卡片 */
-.equip-slots-row {
+/* 裝備欄、角色屬性、圖示化背包與詳情面板 */
+.gear-modal-card {
+  max-width: 470px;
+  gap: 10px;
+}
+
+.section-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #94a3b8;
+  letter-spacing: 0.5px;
+  margin-bottom: 5px;
+}
+
+.gear-top-panel {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 8px;
+}
+
+.gear-equipped-col,
+.gear-stats-col,
+.gear-bag-panel {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 9px;
+}
+
+.equip-tiles-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
 }
 
-.equip-slot-card {
-  padding: 7px 6px;
-  border-radius: 10px;
-  background: rgba(30, 41, 59, 0.85);
-  border: 1.5px solid rgba(148, 163, 184, 0.3);
-  text-align: center;
-  cursor: pointer;
-  font-size: 10.5px;
+.gear-tile {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  min-height: 52px;
+  border-radius: 11px;
+  background: rgba(30, 41, 59, 0.88);
+  border: 1.5px solid rgba(148, 163, 184, 0.28);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.12s ease, border-color 0.12s ease;
 }
 
-.equip-slot-card .eq-ico { font-size: 18px; line-height: 1.1; }
-.equip-slot-card .eq-name { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.equip-slot-card .eq-sub { font-size: 9.5px; color: #94a3b8; }
+.gear-tile:active { transform: scale(0.94); }
+
+.gear-tile.selected {
+  box-shadow: 0 0 0 2px #38bdf8, 0 0 12px rgba(56, 189, 248, 0.45);
+  border-color: #38bdf8 !important;
+}
+
+.gear-tile.empty {
+  border-style: dashed;
+  background: rgba(15, 23, 42, 0.55);
+  cursor: default;
+}
+
+.gear-tile .tile-ico {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.gear-tile.empty .tile-ico {
+  opacity: 0.28;
+  font-size: 19px;
+}
+
+.gear-tile .tile-slot-lbl {
+  font-size: 9px;
+  color: #94a3b8;
+  margin-top: 3px;
+  font-weight: 700;
+}
+
+.gear-tile .tile-lv {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  font-size: 8.5px;
+  font-weight: 900;
+  color: #e2e8f0;
+  text-shadow: 0 1px 2px #000;
+}
+
+.gear-tile .tile-affix-dot {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-size: 9px;
+  line-height: 1;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 8px;
+}
+
+.stat-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  background: rgba(30, 41, 59, 0.65);
+  padding: 4px 6px;
+  border-radius: 7px;
+}
+
+.stat-line .s-lbl { color: #94a3b8; font-size: 10px; }
+.stat-line .s-val { color: #f8fafc; font-weight: 800; }
+.stat-line .s-bonus { color: #4ade80; font-size: 9.5px; font-weight: 800; margin-left: 2px; }
+
+.bag-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.bag-header .section-label { margin-bottom: 0; }
+.bag-count { font-size: 10.5px; color: #94a3b8; font-weight: 700; }
+
+.bag-tabs {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.bag-tab {
+  flex: 1;
+  padding: 5px 4px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(30, 41, 59, 0.72);
+  color: #94a3b8;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+  text-align: center;
+}
+
+.bag-tab.active {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: #38bdf8;
+  color: #fff;
+}
+
+.inv-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  max-height: 145px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.inv-empty-msg {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  color: #64748b;
+  text-align: center;
+  padding: 16px 6px;
+}
+
+.gear-detail-panel {
+  display: none;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  border-radius: 12px;
+  padding: 9px;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.gear-detail-panel.show {
+  display: flex;
+}
+
+.detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.detail-title {
+  font-size: 12.5px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.detail-badge {
+  font-size: 9.5px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-weight: 800;
+  border: 1px solid currentColor;
+}
 
 .compare-box {
   background: rgba(15, 23, 42, 0.82);
@@ -233,7 +415,6 @@
   font-size: 9.5px;
   font-weight: 800;
   color: #94a3b8;
-  text-transform: uppercase;
 }
 
 .compare-stat-row {
@@ -259,15 +440,6 @@
 
 .affix-chip.gain { border-color: rgba(74, 222, 128, 0.55); background: rgba(20, 83, 45, 0.35); }
 .affix-chip.loss { border-color: rgba(251, 113, 133, 0.45); opacity: 0.78; }
-
-.inv-list {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  max-height: 185px;
-  overflow-y: auto;
-  padding-right: 2px;
-}
 
 .inv-item {
   display: flex;
@@ -295,4 +467,9 @@
 .compare-actions button {
   flex: 1;
   min-width: 90px;
+}
+
+@media (max-width: 420px) {
+  .gear-top-panel { grid-template-columns: 1fr; }
+  .inv-icon-grid { grid-template-columns: repeat(5, 1fr); }
 }
