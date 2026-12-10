@@ -89,8 +89,8 @@
   }
 
   // 取得玩家目前所有已裝備的詞條集合
-  function getActiveAffixes() {
-    const eq = RPG.state.player.equipment || {};
+  function getActiveAffixes(p) {
+    const eq = (p || RPG.state.player).equipment || {};
     const set = new Set();
     ['weapon', 'armor', 'accessory'].forEach(slot => {
       const item = eq[slot];

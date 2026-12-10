@@ -142,12 +142,146 @@
       }
     });
 
-    // 聚落安全區與營火
+    // 1.5 主幹道路網（由微光村通往 4 大區域首領 + 四向城門道）
+    if (RPG.terrain) {
+      const segs = RPG.terrain.getMainRoadSegments();
+      const drawRoadLine = (x1, y1, x2, y2) => {
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(120, 96, 66, 0.78)';
+        ctx.lineWidth = RPG.terrain.ROAD_HALF_W * 2 + 6;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+
+        ctx.strokeStyle = '#b89a72';
+        ctx.lineWidth = RPG.terrain.ROAD_HALF_W * 2 - 4;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(235, 217, 185, 0.38)';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([14, 18]);
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        ctx.setLineDash([]);
+      };
+      segs.forEach(s => drawRoadLine(s.x1, s.y1, s.x2, s.y2));
+      drawRoadLine(-330, 0, 330, 0);
+      drawRoadLine(0, -330, 0, 330);
+
+      // 1.6 蜿蜒河流與水面波紋（僅繪製可視鏡頭範圍內）
+      const minX = camera.x - 120, maxX = camera.x + st.viewW + 120;
+      const minY = camera.y - 120, maxY = camera.y + st.viewH + 120;
+      const waveOff = (st.a11y.reducedMotion ? 0 : st.gameTime * 22) % 36;
+
+      // River 1（縱向蜿蜒河流 x ≈ 660）
+      if (maxX >= 480 && minX <= 860) {
+        const y0 = Math.floor(minY / 48) * 48, y1 = Math.ceil(maxY / 48) * 48;
+        const traceR1 = () => {
+          ctx.beginPath();
+          for (let y = y0; y <= y1; y += 48) {
+            const rx = RPG.terrain.getRiver1X(y);
+            if (y === y0) ctx.moveTo(rx, y); else ctx.lineTo(rx, y);
+          }
+        };
+        ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        ctx.strokeStyle = '#9c8663'; ctx.lineWidth = RPG.terrain.RIVER_HALF_W * 2 + 16; traceR1(); ctx.stroke();
+        ctx.strokeStyle = '#0369a1'; ctx.lineWidth = RPG.terrain.RIVER_HALF_W * 2; traceR1(); ctx.stroke();
+        ctx.strokeStyle = '#0ea5e9'; ctx.lineWidth = RPG.terrain.RIVER_HALF_W * 1.25; traceR1(); ctx.stroke();
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.45)'; ctx.lineWidth = 3;
+        ctx.setLineDash([12, 24]); ctx.lineDashOffset = -waveOff; traceR1(); ctx.stroke();
+        ctx.setLineDash([]); ctx.lineDashOffset = 0;
+      }
+
+      // River 2（橫向蜿蜒河流 y ≈ -580）
+      if (maxY >= -760 && minY <= -400) {
+        const x0 = Math.floor(minX / 48) * 48, x1 = Math.ceil(maxX / 48) * 48;
+        const traceR2 = () => {
+          ctx.beginPath();
+          for (let x = x0; x <= x1; x += 48) {
+            const ry = RPG.terrain.getRiver2Y(x);
+            if (x === x0) ctx.moveTo(x, ry); else ctx.lineTo(x, ry);
+          }
+        };
+        ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        ctx.strokeStyle = '#9c8663'; ctx.lineWidth = RPG.terrain.RIVER_HALF_W * 2 + 16; traceR2(); ctx.stroke();
+        ctx.strokeStyle = '#0369a1'; ctx.lineWidth = RPG.terrain.RIVER_HALF_W * 2; traceR2(); ctx.stroke();
+        ctx.strokeStyle = '#0ea5e9'; ctx.lineWidth = RPG.terrain.RIVER_HALF_W * 1.25; traceR2(); ctx.stroke();
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.45)'; ctx.lineWidth = 3;
+        ctx.setLineDash([12, 24]); ctx.lineDashOffset = -waveOff; traceR2(); ctx.stroke();
+        ctx.setLineDash([]); ctx.lineDashOffset = 0;
+      }
+
+      // 1.7 跨河木橋（鋪設於河面之上）
+      RPG.terrain.getBridges().forEach(b => {
+        if (b.x + b.w < minX || b.x - b.w > maxX || b.y + b.h < minY || b.y - b.h > maxY) return;
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+        ctx.strokeStyle = '#451a03'; ctx.lineWidth = 2;
+        ctx.strokeRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+        // 木板縫隙與護欄
+        ctx.strokeStyle = 'rgba(254, 215, 170, 0.35)'; ctx.lineWidth = 1.5;
+        if (b.horizontal) {
+          for (let px = b.x - b.w / 2 + 12; px < b.x + b.w / 2; px += 14) {
+            ctx.beginPath(); ctx.moveTo(px, b.y - b.h / 2); ctx.lineTo(px, b.y + b.h / 2); ctx.stroke();
+          }
+          ctx.fillStyle = '#b45309';
+          ctx.fillRect(b.x - b.w / 2, b.y - b.h / 2 - 4, b.w, 6);
+          ctx.fillRect(b.x - b.w / 2, b.y + b.h / 2 - 2, b.w, 6);
+        } else {
+          for (let py = b.y - b.h / 2 + 12; py < b.y + b.h / 2; py += 14) {
+            ctx.beginPath(); ctx.moveTo(b.x - b.w / 2, py); ctx.lineTo(b.x + b.w / 2, py); ctx.stroke();
+          }
+          ctx.fillStyle = '#b45309';
+          ctx.fillRect(b.x - b.w / 2 - 4, b.y - b.h / 2, 6, b.h);
+          ctx.fillRect(b.x + b.w / 2 - 2, b.y - b.h / 2, 6, b.h);
+        }
+      });
+    }
+
+    // 聚落安全區、村莊木柵／城鎮石牆壁壘與營火
     active.forEach(ch => {
       if (ch.settlement) {
         const s = ch.settlement;
-        ctx.fillStyle = 'rgba(214, 194, 159, 0.42)';
+        // 廣場石板地
+        ctx.fillStyle = s.type === 'town' ? 'rgba(148, 163, 184, 0.45)' : 'rgba(214, 194, 159, 0.46)';
         ctx.beginPath(); ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.radius * 0.55, 0, Math.PI * 2); ctx.stroke();
+
+        // 微光村（木柵壁壘）與大型城鎮（石造城牆＋四角哨塔），東西南北留出 4 個寬敞城門
+        if (s.key === '0,0' || s.type === 'town') {
+          const isCastle = s.type === 'town';
+          const wallColor = isCastle ? '#64748b' : '#78350f';
+          const wallTrim = isCastle ? '#cbd5e1' : '#b45309';
+          const gateHalf = 0.30;
+          const arcs = [
+            [gateHalf, Math.PI / 2 - gateHalf],
+            [Math.PI / 2 + gateHalf, Math.PI - gateHalf],
+            [-Math.PI + gateHalf, -Math.PI / 2 - gateHalf],
+            [-Math.PI / 2 + gateHalf, -gateHalf]
+          ];
+          ctx.lineCap = 'butt';
+          arcs.forEach(([a1, a2]) => {
+            ctx.strokeStyle = '#1e293b'; ctx.lineWidth = isCastle ? 18 : 14;
+            ctx.beginPath(); ctx.arc(s.x, s.y, s.radius, a1, a2); ctx.stroke();
+            ctx.strokeStyle = wallColor; ctx.lineWidth = isCastle ? 14 : 10;
+            ctx.beginPath(); ctx.arc(s.x, s.y, s.radius, a1, a2); ctx.stroke();
+            ctx.strokeStyle = wallTrim; ctx.lineWidth = 2.5;
+            ctx.setLineDash([8, 8]);
+            ctx.beginPath(); ctx.arc(s.x, s.y, s.radius, a1, a2); ctx.stroke();
+            ctx.setLineDash([]);
+          });
+          // 四角哨塔
+          [Math.PI / 4, 3 * Math.PI / 4, -3 * Math.PI / 4, -Math.PI / 4].forEach(ta => {
+            const tx = s.x + Math.cos(ta) * s.radius, ty = s.y + Math.sin(ta) * s.radius;
+            ctx.fillStyle = wallColor; ctx.beginPath(); ctx.arc(tx, ty, isCastle ? 14 : 10, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = wallTrim; ctx.lineWidth = 2; ctx.stroke();
+          });
+          // 微光村城門木路標
+          if (s.key === '0,0') {
+            ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fde68a';
+            ctx.fillText('🪧 ↗林道 / ↘沙道', s.x + s.radius + 44, s.y - 16);
+            ctx.fillText('🪧 ↖霜原 / ↙遺跡', s.x - s.radius - 44, s.y - 16);
+          }
+        }
+
         ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.arc(s.x, s.y, 13, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(s.x, s.y, 7, 0, Math.PI * 2); ctx.fill();
         ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fef3c7';
@@ -155,11 +289,49 @@
       }
     });
 
-    // 2. 障礙物、微光脈動寶箱、NPC
+    // 2. 生態系主題障礙物（樹木／岩石／遺跡石牆壁壘）、微光脈動寶箱、NPC
     const chestPulse = st.a11y.reducedMotion ? 0.5 : (0.5 + 0.5 * Math.sin(st.gameTime * 3.8));
     active.forEach(ch => {
-      ctx.fillStyle = BIOMES[ch.biome].tree;
-      ch.props.forEach(p => { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); });
+      ch.props.forEach(p => {
+        // 陰影
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+        ctx.beginPath(); ctx.ellipse(p.x + 3, p.y + p.r * 0.55, p.r * 0.9, p.r * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+
+        if (p.kind === 'ruin_wall') {
+          // 遺跡斷垣石壁
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(p.x - p.r, p.y - p.r * 0.65, p.r * 2, p.r * 1.3);
+          ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2;
+          ctx.strokeRect(p.x - p.r, p.y - p.r * 0.65, p.r * 2, p.r * 1.3);
+          ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(p.x - p.r * 0.3, p.y - p.r * 0.65); ctx.lineTo(p.x + p.r * 0.1, p.y + p.r * 0.65); ctx.stroke();
+        } else if (p.kind === 'rock') {
+          // 生態系巨石／冰晶／砂岩
+          ctx.fillStyle = ch.biome === 'tundra' ? '#7dd3fc' : (ch.biome === 'desert' ? '#92400e' : '#64748b');
+          ctx.beginPath();
+          for (let k = 0; k < 6; k++) {
+            const a = (Math.PI / 3) * k + 0.3;
+            const rr = p.r * (k % 2 ? 0.95 : 0.78);
+            if (k === 0) ctx.moveTo(p.x + Math.cos(a) * rr, p.y + Math.sin(a) * rr);
+            else ctx.lineTo(p.x + Math.cos(a) * rr, p.y + Math.sin(a) * rr);
+          }
+          ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 1.5; ctx.stroke();
+        } else if (ch.biome === 'desert') {
+          // 荒漠仙人掌
+          ctx.fillStyle = '#15803d';
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.62, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(p.x - p.r * 0.55, p.y - 3, p.r * 0.34, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(p.x + p.r * 0.55, p.y + 2, p.r * 0.34, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 1.2; ctx.stroke();
+        } else {
+          // 多層次樹冠（橡樹／冷杉／沼澤樹）
+          ctx.fillStyle = BIOMES[ch.biome].tree;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = ch.biome === 'tundra' ? 'rgba(224, 242, 254, 0.55)' : 'rgba(255, 255, 255, 0.12)';
+          ctx.beginPath(); ctx.arc(p.x - p.r * 0.22, p.y - p.r * 0.25, p.r * 0.58, 0, Math.PI * 2); ctx.fill();
+        }
+      });
       ch.chests.forEach(c => {
         if (!c.opened) {
           // 未開啟寶箱呼吸柔光外環與浮動星芒
@@ -409,6 +581,34 @@
         miniCtx.fillRect(mw / 2 + (c.x - player.x) * ms - 2, mh / 2 + (c.y - player.y) * ms - 2, 4, 4);
       });
     });
+    // 小地圖疊加道路與河流線條
+    if (RPG.terrain) {
+      miniCtx.strokeStyle = 'rgba(214, 184, 138, 0.65)';
+      miniCtx.lineWidth = 2.5;
+      RPG.terrain.getMainRoadSegments().forEach(s => {
+        miniCtx.beginPath();
+        miniCtx.moveTo(mw / 2 + (s.x1 - player.x) * ms, mh / 2 + (s.y1 - player.y) * ms);
+        miniCtx.lineTo(mw / 2 + (s.x2 - player.x) * ms, mh / 2 + (s.y2 - player.y) * ms);
+        miniCtx.stroke();
+      });
+      miniCtx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+      miniCtx.lineWidth = 3;
+      miniCtx.beginPath();
+      for (let y = player.y - 1600; y <= player.y + 1600; y += 160) {
+        const mx = mw / 2 + (RPG.terrain.getRiver1X(y) - player.x) * ms;
+        const my = mh / 2 + (y - player.y) * ms;
+        if (y === player.y - 1600) miniCtx.moveTo(mx, my); else miniCtx.lineTo(mx, my);
+      }
+      miniCtx.stroke();
+      miniCtx.beginPath();
+      for (let x = player.x - 1600; x <= player.x + 1600; x += 160) {
+        const mx = mw / 2 + (x - player.x) * ms;
+        const my = mh / 2 + (RPG.terrain.getRiver2Y(x) - player.y) * ms;
+        if (x === player.x - 1600) miniCtx.moveTo(mx, my); else miniCtx.lineTo(mx, my);
+      }
+      miniCtx.stroke();
+    }
+
     // 小地圖邊緣顯示最近未擊敗區域 Boss 的方向指標（紅色光點）
     if (RPG.bosses) {
       const nearest = RPG.bosses.getNearestUndefeatedBoss(player);
@@ -451,6 +651,32 @@
         worldCtx.fillRect(cx + c.x * scale - 2, cy + c.y * scale - 2, 4, 4);
       });
     });
+    // 世界全圖疊加 4 條主幹道與 2 條蜿蜒河流
+    if (RPG.terrain) {
+      worldCtx.strokeStyle = 'rgba(214, 184, 138, 0.65)';
+      worldCtx.lineWidth = 2;
+      RPG.terrain.getMainRoadSegments().forEach(s => {
+        worldCtx.beginPath();
+        worldCtx.moveTo(cx + s.x1 * scale, cy + s.y1 * scale);
+        worldCtx.lineTo(cx + s.x2 * scale, cy + s.y2 * scale);
+        worldCtx.stroke();
+      });
+      worldCtx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
+      worldCtx.lineWidth = 2.5;
+      worldCtx.beginPath();
+      for (let y = -3200; y <= 3200; y += 160) {
+        const rx = cx + RPG.terrain.getRiver1X(y) * scale, ry = cy + y * scale;
+        if (y === -3200) worldCtx.moveTo(rx, ry); else worldCtx.lineTo(rx, ry);
+      }
+      worldCtx.stroke();
+      worldCtx.beginPath();
+      for (let x = -3200; x <= 3200; x += 160) {
+        const rx = cx + x * scale, ry = cy + RPG.terrain.getRiver2Y(x) * scale;
+        if (x === -3200) worldCtx.moveTo(rx, ry); else worldCtx.lineTo(rx, ry);
+      }
+      worldCtx.stroke();
+    }
+
     st.discoveredSettlements.forEach(s => {
       worldCtx.fillStyle = '#34d399';
       worldCtx.beginPath(); worldCtx.arc(cx + s.x * scale, cy + s.y * scale, 5, 0, Math.PI * 2); worldCtx.fill();

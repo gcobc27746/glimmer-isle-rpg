@@ -136,10 +136,23 @@
       errs.push('一鍵賣裝邏輯異常');
     }
 
+    // 11. 地形地標（河流阻擋、木橋通行、村莊壁壘與城門通道）與新手村主題怪驗證
+    if (RPG.terrain) {
+      const r1x = RPG.terrain.getRiver1X(320); // 非木橋段河中心
+      if (!RPG.terrain.isInWater(r1x, 320)) errs.push('河流阻擋判定異常');
+      const b0 = RPG.terrain.getBridges()[0];
+      if (!b0 || RPG.terrain.isInWater(b0.x, b0.y)) errs.push('木橋通行判定異常');
+      if (!RPG.terrain.isBlockedBySettlementWall(156, 156, 17) || RPG.terrain.isBlockedBySettlementWall(220, 0, 17)) {
+        errs.push('村莊壁壘城門判定異常');
+      }
+    }
+    const starterMob = RPG.enemies.createEnemyByRole(350, 0, 'grunt', 'sq_st', false, false);
+    if (starterMob.label !== '草地史萊姆') errs.push('新手主題怪異常');
+
     const pill = RPG.$('selftest-pill');
     if (pill) {
       if (errs.length === 0) {
-        pill.textContent = '✅ 系統自檢通過：4 區域 Boss / 任務狀態機 / 一鍵賣裝 / 防禦與屏障正常';
+        pill.textContent = '✅ 系統自檢通過：河流木橋 / 村莊壁壘 / 主題怪物 / 4 區域 Boss 正常';
         pill.style.display = 'block';
         pill.style.opacity = '1';
         setTimeout(() => { pill.style.opacity = '0'; setTimeout(() => { pill.style.display = 'none'; }, 550); }, 3500);

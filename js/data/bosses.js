@@ -191,7 +191,7 @@
     }
 
     const hasElementSkill = (p.nodes && (p.nodes.f_core > 0 || p.nodes.i_core > 0 || p.nodes.l_core > 0));
-    const hasAffixGear = RPG.equipment ? RPG.equipment.getActiveAffixes().size > 0 : false;
+    const hasAffixGear = RPG.equipment ? RPG.equipment.getActiveAffixes(p).size > 0 : false;
     if (!hasElementSkill && !hasAffixGear) {
       return { stage: 2, text: '🧭 流派啟蒙：按✨解鎖元素技能，或裝備詞條裝' };
     }

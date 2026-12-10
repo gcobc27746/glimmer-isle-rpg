@@ -130,25 +130,28 @@
     for (let i = 0; i < propCount; i++) {
       const px = ox + 45 + hash2D(cx * 31 + i, cy, seed + 21) * (cfg.CHUNK_SIZE - 90);
       const py = oy + 45 + hash2D(cx, cy * 31 + i, seed + 22) * (cfg.CHUNK_SIZE - 90);
-      if (getSafeSettlementAt(px, py)) continue;
+      if (getSafeSettlementAt(px, py, 24)) continue;
+      if (RPG.terrain && (RPG.terrain.isOnRoad(px, py) || RPG.terrain.getRiverInfo(px, py) || RPG.terrain.isOnBridge(px, py))) continue;
       if (chunkBosses.some(b => Math.hypot(px - b.x, py - b.y) < 135)) continue;
-      props.push({ x: px, y: py, r: 18 + hash2D(i, cx + cy, seed + 23) * 9 });
+      const kindRoll = hash2D(cx * 13 + i, cy * 7 + i, seed + 29);
+      const propKind = biome === 'ruins' && kindRoll > 0.55 ? 'ruin_wall' : (kindRoll > 0.72 ? 'rock' : 'tree');
+      props.push({ x: px, y: py, r: 18 + hash2D(i, cx + cy, seed + 23) * 9, kind: propKind });
     }
 
-    // 寶箱
+    // 寶箱（避開安全區與河流）
     if (hash2D(cx, cy, seed + 31) > 0.56) {
       const bx = ox + 85 + hash2D(cx, cy, seed + 32) * (cfg.CHUNK_SIZE - 170);
       const by = oy + 85 + hash2D(cx, cy, seed + 33) * (cfg.CHUNK_SIZE - 170);
-      if (!getSafeSettlementAt(bx, by)) {
+      if (!getSafeSettlementAt(bx, by, 24) && !(RPG.terrain && RPG.terrain.isInWater(bx, by))) {
         const cid = 'ch_' + cx + '_' + cy;
         chests.push({ id: cid, x: bx, y: by, r: 16, opened: st.player.openedChests.includes(cid) });
       }
     }
 
-    // 野外混編戰術小隊生成（保持開局點 (0,65) 周圍安全）
+    // 野外混編戰術小隊生成（保持開局點 (0,65) 周圍安全，且不生成在河水裡）
     const sx = ox + 140 + hash2D(cx, cy, seed + 61) * (cfg.CHUNK_SIZE - 280);
     const sy = oy + 140 + hash2D(cx, cy, seed + 62) * (cfg.CHUNK_SIZE - 280);
-    if (!getSafeSettlementAt(sx, sy) && Math.hypot(sx, sy) > 250) {
+    if (!getSafeSettlementAt(sx, sy, 36) && Math.hypot(sx, sy) > 270 && !(RPG.terrain && RPG.terrain.isInWater(sx, sy))) {
       const squadId = 'sq_' + cx + '_' + cy;
       const dist = Math.hypot(sx, sy);
       const compRoll = hash2D(cx, cy, seed + 63);
@@ -201,6 +204,7 @@
   }
 
   function isBlocked(nx, ny, r) {
+    if (RPG.terrain && RPG.terrain.isTerrainBlocked(nx, ny, r)) return true;
     const cs = RPG.config.CHUNK_SIZE;
     const cx = Math.floor(nx / cs), cy = Math.floor(ny / cs);
     for (let dx = -1; dx <= 1; dx++) {

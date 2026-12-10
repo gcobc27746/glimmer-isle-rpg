@@ -13,6 +13,59 @@
     leader: { label: '隊長', badge: '👑', color: '#eab308', stroke: '#fef08a', r: 19, hpMult: 1.65, atkMult: 1.15, spd: 102, poise: 80,  defRate: 0.12, style: 'melee',  teleDur: 0.72, range: 72, auraR: 190 }
   };
 
+  // 區域主題怪物外觀與名稱（新手微光村周邊為「史萊姆與哥布林斥候」主題，各生態系有專屬族群）
+  RPG.data.BIOME_ENEMY_THEMES = {
+    starter: {
+      grunt:  { label: '草地史萊姆', badge: '🟢', color: '#22c55e', stroke: '#bbf7d0' },
+      swarm:  { label: '哥布林斥候', badge: '👺', color: '#65a30d', stroke: '#d9f99d' },
+      tank:   { label: '鐵牙野豬',   badge: '🐗', color: '#9a3412', stroke: '#fed7aa' },
+      sniper: { label: '哥布林投石手', badge: '🏹', color: '#4d7c0f', stroke: '#bef264' },
+      leader: { label: '哥布林旗手', badge: '🚩', color: '#ca8a04', stroke: '#fef08a' }
+    },
+    meadow: {
+      grunt:  { label: '綠野史萊姆', badge: '🟢', color: '#16a34a', stroke: '#bbf7d0' },
+      swarm:  { label: '荒原哥布林', badge: '👺', color: '#65a30d', stroke: '#d9f99d' },
+      tank:   { label: '巨角野豬王', badge: '🐗', color: '#9a3412', stroke: '#fed7aa' },
+      sniper: { label: '荒原遊俠',   badge: '🏹', color: '#0d9488', stroke: '#99f6e4' },
+      leader: { label: '部落旗手',   badge: '🚩', color: '#d97706', stroke: '#fde68a' }
+    },
+    forest: {
+      grunt:  { label: '迷霧影狼',   badge: '🐺', color: '#334155', stroke: '#cbd5e1' },
+      swarm:  { label: '毒孢蘑菇精', badge: '🍄', color: '#be185d', stroke: '#fbcfe8' },
+      tank:   { label: '古樹守衛',   badge: '🌳', color: '#166534', stroke: '#86efac' },
+      sniper: { label: '林間妖精弓手', badge: '🧚', color: '#7e22ce', stroke: '#e9d5ff' },
+      leader: { label: '林地鹿靈',   badge: '🦌', color: '#b45309', stroke: '#fde68a' }
+    },
+    desert: {
+      grunt:  { label: '赤砂毒蠍',   badge: '🦂', color: '#c2410c', stroke: '#fed7aa' },
+      swarm:  { label: '沙丘響尾蛇', badge: '🐍', color: '#a16207', stroke: '#fef08a' },
+      tank:   { label: '砂岩魔像',   badge: '🗿', color: '#78716c', stroke: '#e7e5e4' },
+      sniper: { label: '沙盜弩手',   badge: '🏹', color: '#b91c1c', stroke: '#fecaca' },
+      leader: { label: '沙海頭目',   badge: '👳', color: '#eab308', stroke: '#fef08a' }
+    },
+    tundra: {
+      grunt:  { label: '霜原雪熊',   badge: '🐻', color: '#475569', stroke: '#e2e8f0' },
+      swarm:  { label: '冰牙雪狼',   badge: '🐺', color: '#0284c7', stroke: '#bae6fd' },
+      tank:   { label: '永凍冰巨魔', badge: '🧊', color: '#0369a1', stroke: '#7dd3fc' },
+      sniper: { label: '霜晶術士',   badge: '❄️', color: '#2563eb', stroke: '#bfdbfe' },
+      leader: { label: '寒冰薩滿',   badge: '👑', color: '#0891b2', stroke: '#a5f3fc' }
+    },
+    swamp: {
+      grunt:  { label: '劇毒巨蛙',   badge: '🐸', color: '#15803d', stroke: '#86efac' },
+      swarm:  { label: '腐沼毒蜂',   badge: '🦟', color: '#4d7c0f', stroke: '#d9f99d' },
+      tank:   { label: '泥潭巨鱷',   badge: '🐊', color: '#1e3a2f', stroke: '#6ee7b7' },
+      sniper: { label: '沼澤巫醫',   badge: '🧪', color: '#7e22ce', stroke: '#d8b4fe' },
+      leader: { label: '毒霧祭司',   badge: '🧙', color: '#6b21a8', stroke: '#f3e8ff' }
+    },
+    ruins: {
+      grunt:  { label: '遺跡骷髏兵', badge: '💀', color: '#475569', stroke: '#f1f5f9' },
+      swarm:  { label: '暗翼石像鬼', badge: '🦇', color: '#3b0764', stroke: '#d8b4fe' },
+      tank:   { label: '黑曜石守衛', badge: '⚔️', color: '#1e293b', stroke: '#93c5fd' },
+      sniper: { label: '符文魔砲',   badge: '🔮', color: '#a21caf', stroke: '#f5d0fe' },
+      leader: { label: '亡靈指揮官', badge: '👑', color: '#b45309', stroke: '#fde047' }
+    }
+  };
+
   RPG.enemies.createEnemyByRole = function (x, y, role, squadId, isNeutral, isElite) {
     const cfg = RPG.data.ENEMY_ROLES[role] || RPG.data.ENEMY_ROLES.grunt;
     const dist = Math.hypot(x, y);
@@ -22,14 +75,19 @@
     const maxHp = Math.floor(56 * scale * cfg.hpMult * eliteMult);
     const maxPoise = isElite ? Math.max(115, Math.floor(cfg.poise * 1.45)) : cfg.poise;
 
+    // 依距離與生態系套用主題怪物外觀（新手村周邊 < 950px 專屬史萊姆與哥布林主題）
+    const biome = RPG.noise ? RPG.noise.getBiomeAt(x, y) : 'meadow';
+    const themeKey = dist < 950 ? 'starter' : (RPG.data.BIOME_ENEMY_THEMES[biome] ? biome : 'meadow');
+    const theme = RPG.data.BIOME_ENEMY_THEMES[themeKey][role] || cfg;
+
     return {
       x, y, homeX: x, homeY: y,
       role, squadId,
       r: isElite ? cfg.r + 4 : cfg.r,
-      color: isElite ? '#7e22ce' : cfg.color,
-      stroke: isElite ? '#fde047' : cfg.stroke,
-      badge: isElite ? '👹' : cfg.badge,
-      label: (isElite ? '精英' : '') + cfg.label,
+      color: isElite ? '#7e22ce' : theme.color,
+      stroke: isElite ? '#fde047' : theme.stroke,
+      badge: isElite ? '👹' : theme.badge,
+      label: (isElite ? '精英' : '') + theme.label,
       dangerLv, isElite: !!isElite,
       behavior: isNeutral ? 'neutral' : 'aggressive',
       style: cfg.style,

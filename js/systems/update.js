@@ -68,7 +68,8 @@
       if (mag > 0.08) {
         const nx = mx / Math.max(1, mag), ny = my / Math.max(1, mag);
         player.dirX = nx; player.dirY = ny;
-        const spd = player.speed * (player.buffs.haste > 0 ? 1.4 : 1.0);
+        const roadMult = (RPG.terrain && RPG.terrain.isOnRoad(player.x, player.y)) ? 1.12 : 1.0;
+        const spd = player.speed * (player.buffs.haste > 0 ? 1.4 : 1.0) * roadMult;
         if (!isBlocked(player.x + nx * spd * dt, player.y, player.r)) player.x += nx * spd * dt;
         if (!isBlocked(player.x, player.y + ny * spd * dt, player.r)) player.y += ny * spd * dt;
         player.stepTimer -= dt;
