@@ -473,3 +473,20 @@
   .gear-top-panel { grid-template-columns: 1fr; }
   .inv-icon-grid { grid-template-columns: repeat(5, 1fr); }
 }
+
+/* 手機橫式螢幕彈窗緊湊化：標題列常駐置頂不消失、世界全圖免捲動即可看到縮放鈕 */
+@media (orientation: landscape) and (max-height: 520px) {
+  .modal { padding: 8px; }
+  .modal-card { max-height: 92vh; padding: 10px 12px; gap: 7px; }
+  .modal-head {
+    position: sticky;
+    top: -10px;
+    z-index: 5;
+    background: rgba(15, 23, 42, 0.96);
+    padding: 4px 0;
+    margin: -4px 0 0 0;
+  }
+  #worldMapCanvas { height: 195px; }
+  .tree-grid { gap: 8px; }
+  .node-card { padding: 5px; }
+}
