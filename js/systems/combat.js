@@ -1,0 +1,395 @@
+(function (RPG) {
+  'use strict';
+
+  // 傷害、削韌破防硬直（Poise / Stagger）、連擊、閃避無敵幀、主動技能與藥水
+  function provokeSquad(squadId) {
+    if (!squadId) return;
+    RPG.world.getActiveChunks(2).forEach(ch => ch.enemies.forEach(m => {
+      if (m.alive && m.squadId === squadId) m.provoked = true;
+    }));
+  }
+
+  function damageEnemy(e, rawDmg, color, opts) {
+    if (!e || !e.alive) return;
+    const st = RPG.state;
+    const player = st.player;
+    const vfx = RPG.vfx;
+    const SoundFX = RPG.SoundFX;
+    const o = opts || {};
+
+    if (e.behavior === 'neutral' && !e.provoked) {
+      e.provoked = true;
+      provokeSquad(e.squadId);
+      vfx.spawnFloat(e.x, e.y - e.r - 24, '💢 小隊警戒!', '#fb7185');
+    } else {
+      provokeSquad(e.squadId);
+    }
+
+    // 減傷計算（坦克固有防禦 + 隊長光環 30% 護盾減傷）
+    let dmgReduction = e.defRate || 0;
+    if (e.buffedByLeader) dmgReduction = Math.min(0.65, dmgReduction + 0.30);
+
+    // 破防硬直期間承受傷害獨立乘算 +40%（1.4x）
+    const staggerMult = e.staggerTimer > 0 ? 1.40 : 1.0;
+    const isCrit = o.canCrit !== false && Math.random() < player.critChance;
+    const furyMult = player.buffs.fury > 0 ? 1.45 : 1.0;
+    const dmg = Math.max(1, Math.floor(rawDmg * furyMult * (1 - dmgReduction) * staggerMult * (isCrit ? 1.65 : 1)));
+
+    e.hp -= dmg;
+    e.hitFlashFrames = 3;
+    e.hitShakeTimer = 0.14;
+    e.hpDelayTimer = 0.30;
+    vfx.applySquashStretch(e, 1.32);
+
+    // 架勢條削韌處理（霸體保護 superArmorTimer > 0 時免疫削韌與擊退）
+    const poiseDmg = o.poiseDmg || 0;
+    const immuneKb = e.superArmorTimer > 0;
+    if (e.maxPoise > 0 && poiseDmg > 0 && e.staggerTimer <= 0 && !immuneKb) {
+      e.poise = Math.max(0, e.poise - poiseDmg);
+      if (e.poise <= 0) {
+        // 觸發 1.8 秒破防硬直（Stagger），打斷前搖
+        e.staggerTimer = 1.8;
+        e.telegraph = null;
+        SoundFX.play('stagger');
+        vfx.addTrauma(0.55);
+        vfx.spawnStarburst(e.x, e.y, 10);
+        vfx.spawnFloat(e.x, e.y - e.r - 30, '💫 破防硬直! 易傷+40%', '#fbbf24', { isCrit: true });
+      }
+    }
+
+    if (!immuneKb && (o.kbX || o.kbY)) {
+      const s = (e.isElite || e.role === 'tank') ? 0.45 : 1.0;
+      if (st.hitStopTimer > 0 || o.isHeavy || isCrit) {
+        e.pendingKbX += (o.kbX || 0) * s;
+        e.pendingKbY += (o.kbY || 0) * s;
+      } else {
+        e.knockX += (o.kbX || 0) * s;
+        e.knockY += (o.kbY || 0) * s;
+      }
+    }
+
+    if (isCrit) {
+      vfx.triggerHitStop(0.090); vfx.addTrauma(0.45); SoundFX.play('crit'); vfx.spawnStarburst(e.x, e.y, 8);
+    } else if (o.isHeavy) {
+      vfx.triggerHitStop(0.070); vfx.addTrauma(0.32); SoundFX.play('hit');
+    } else if (!o.isDot) {
+      vfx.triggerHitStop(0.035); vfx.addTrauma(0.16); SoundFX.play('hit');
+    }
+
+    const tag = (e.staggerTimer > 0 ? '💥' : '') + (isCrit ? '★' : '') + (o.prefix || '');
+    vfx.spawnFloat(e.x, e.y - e.r - 8, tag + '-' + dmg, e.staggerTimer > 0 ? '#fbbf24' : (isCrit ? '#fde047' : (color || '#fef08a')), { isCrit: isCrit || e.staggerTimer > 0 });
+
+    if (e.hp <= 0) {
+      e.alive = false; e.provoked = false; e.telegraph = null; e.respawnTimer = e.isElite ? 35 : 22;
+      player.gold += e.gold;
+      SoundFX.play('coin');
+      if (e.isElite) { vfx.addTrauma(0.75); player.sp += 1; vfx.showToast('🏆 擊敗精英敵人！獲得 +1 SP', '#fde047'); }
+      vfx.spawnParticles(e.x, e.y, '#fbbf24', e.isElite ? 20 : 10);
+      vfx.spawnFloat(e.x, e.y - 24, '+' + e.gold + 'G', '#fbbf24');
+      gainExp(e.exp);
+      RPG.ui.updateHUD();
+      RPG.save.saveGame();
+    }
+  }
+
+  function damagePlayer(amount) {
+    const player = RPG.state.player;
+    const vfx = RPG.vfx;
+    if (player.invulnTimer > 0) return;
+
+    let dmg = Math.max(1, amount - player.def);
+    if (player.shield > 0) {
+      const abs = Math.min(player.shield, dmg);
+      player.shield -= abs; dmg -= abs;
+      vfx.spawnFloat(player.x, player.y - 30, '🛡️吸收 ' + Math.ceil(abs), '#7dd3fc');
+    }
+    if (dmg > 0) {
+      player.hp = Math.max(0, player.hp - dmg);
+      player.hitFlashFrames = 3; player.hitShakeTimer = 0.16;
+      // 進入受擊硬直並強制清空所有輸入緩衝，杜絕挨打後失控連按
+      player.hitstunTimer = 0.22;
+      RPG.InputBuffer.clear();
+      vfx.applySquashStretch(player, 1.32);
+      vfx.spawnParticles(player.x, player.y, '#f43f5e', 10);
+      vfx.spawnFloat(player.x, player.y - 22, '-' + dmg, '#fb7185');
+    }
+    player.invulnTimer = 0.65;
+    vfx.addTrauma(0.42);
+    RPG.SoundFX.play('hurt');
+    if (player.hp <= 0) {
+      player.hp = player.maxHp;
+      player.x = player.respawnX; player.y = player.respawnY;
+      RPG.InputBuffer.clear();
+      vfx.showToast('💫 體力耗盡，已返回【' + player.respawnName + '】營火休養', '#fca5a5');
+    }
+    RPG.ui.updateHUD();
+  }
+
+  function gainExp(val) {
+    const player = RPG.state.player;
+    player.exp += val;
+    while (player.exp >= player.maxExp) {
+      player.exp -= player.maxExp;
+      player.level++;
+      player.maxExp = Math.floor(player.maxExp * 1.35);
+      player.maxHp += 18; player.hp = player.maxHp;
+      player.atk += 4; player.def += 1; player.sp += 1;
+      RPG.SoundFX.play('levelup');
+      RPG.vfx.spawnParticles(player.x, player.y, '#fde047', 18);
+      RPG.vfx.showToast('🎉 升級至 Lv.' + player.level + '！獲得 +1 SP', '#fde047');
+    }
+  }
+
+  function getNearbyInteractable() {
+    const player = RPG.state.player;
+    const active = RPG.world.getActiveChunks(1);
+    let best = null, bestD = 72;
+    active.forEach(ch => {
+      ch.npcs.forEach(n => {
+        const d = Math.hypot(n.x - player.x, n.y - player.y);
+        if (d < bestD) { bestD = d; best = { type: 'npc', obj: n }; }
+      });
+      ch.chests.forEach(c => {
+        if (c.opened) return;
+        const d = Math.hypot(c.x - player.x, c.y - player.y);
+        if (d < bestD) { bestD = d; best = { type: 'chest', obj: c }; }
+      });
+    });
+    return best;
+  }
+
+  function executeDodge() {
+    const player = RPG.state.player;
+    if (player.cds.dodge > 0 || player.hitstunTimer > 0) return;
+    player.cds.dodge = 1.15;
+    player.dodgeTimer = 0.20;
+    player.invulnTimer = Math.max(player.invulnTimer, 0.24);
+    const len = Math.hypot(player.dirX, player.dirY) || 1;
+    player.dodgeVx = (player.dirX / len) * 520;
+    player.dodgeVy = (player.dirY / len) * 520;
+    RPG.vfx.applySquashStretch(player, 0.72);
+    RPG.SoundFX.play('dodge');
+  }
+
+  function executeMainAction() {
+    const player = RPG.state.player;
+    const vfx = RPG.vfx;
+    const near = getNearbyInteractable();
+    if (near) {
+      if (near.type === 'npc') { RPG.ui.openNpcDialog(near.obj); return; }
+      if (near.type === 'chest') {
+        near.obj.opened = true;
+        if (!player.openedChests.includes(near.obj.id)) player.openedChests.push(near.obj.id);
+        const gold = 30 + Math.floor(Math.hypot(near.obj.x, near.obj.y) / 40);
+        player.gold += gold; player.sp += 1;
+        RPG.SoundFX.play('coin');
+        vfx.spawnParticles(near.obj.x, near.obj.y, '#a855f7', 18);
+        vfx.showToast('🎁 開啟寶箱！獲得 ' + gold + 'G 與 +1 SP', '#e9d5ff');
+        RPG.ui.updateHUD();
+        RPG.save.saveGame();
+        return;
+      }
+    }
+    if (player.atkCd > 0 || player.hitstunTimer > 0) return;
+
+    // 三段連擊循環（第 3 段為重擊斬，高額削韌 35）
+    player.comboStep = (player.comboStep % 3) + 1;
+    player.comboResetTimer = 0.85;
+    const isHeavy3 = player.comboStep === 3;
+    player.atkCd = isHeavy3 ? 0.34 : 0.24;
+    player.atkTimer = 0.16;
+    player.slashAngle = Math.atan2(player.dirY, player.dirX);
+    vfx.applySquashStretch(player, isHeavy3 ? 1.28 : 0.82);
+    RPG.SoundFX.play(isHeavy3 ? 'heavy_sword' : 'sword');
+
+    const reach = isHeavy3 ? 82 : 68;
+    const dmgMult = isHeavy3 ? 1.45 : (player.comboStep === 2 ? 1.12 : 1.0);
+    const poiseDmg = isHeavy3 ? 35 : 12;
+
+    RPG.world.getActiveChunks(1).forEach(ch => ch.enemies.forEach(e => {
+      if (!e.alive) return;
+      const dx = e.x - player.x, dy = e.y - player.y, d = Math.hypot(dx, dy);
+      if (d <= reach + e.r) {
+        const nx = d > 0 ? dx / d : 0, ny = d > 0 ? dy / d : 0;
+        vfx.spawnParticles(e.x, e.y, e.color, isHeavy3 ? 10 : 6);
+        damageEnemy(e, player.atk * dmgMult, isHeavy3 ? '#fb923c' : '#fef08a', {
+          isHeavy: isHeavy3,
+          poiseDmg,
+          prefix: isHeavy3 ? '重擊 ' : '',
+          kbX: nx * (isHeavy3 ? 210 : 135),
+          kbY: ny * (isHeavy3 ? 210 : 135)
+        });
+      }
+    }));
+  }
+
+  function executeSkillSlot(idx) {
+    const st = RPG.state;
+    const player = st.player;
+    const vfx = RPG.vfx;
+    const SoundFX = RPG.SoundFX;
+    const isBlocked = RPG.world.isBlocked;
+
+    const sk = player.equippedSkills[idx];
+    if (!sk || player.cds[sk] > 0 || player.hitstunTimer > 0) return;
+    const meta = RPG.skills.getSkillMeta(sk);
+    player.cds[sk] = meta.cd;
+    const n = player.nodes;
+    const enemies = [];
+    RPG.world.getActiveChunks(2).forEach(ch => ch.enemies.forEach(e => { if (e.alive) enemies.push(e); }));
+
+    if (sk === 'whirlwind') {
+      player.spinTimer = 0.34; player.invulnTimer = Math.max(player.invulnTimer, 0.35);
+      vfx.applySquashStretch(player, 1.30);
+      const nx = player.x + player.dirX * 45, ny = player.y + player.dirY * 45;
+      if (!isBlocked(nx, ny, player.r)) { player.x = nx; player.y = ny; }
+      SoundFX.play('heavy_sword'); vfx.addTrauma(0.28); vfx.spawnParticles(player.x, player.y, '#38bdf8', 16);
+      enemies.forEach(e => {
+        const dx = e.x - player.x, dy = e.y - player.y, d = Math.hypot(dx, dy);
+        if (d <= 100 + e.r) damageEnemy(e, player.atk * 1.85, '#38bdf8', { isHeavy: true, poiseDmg: 48, kbX: (dx / d) * 230, kbY: (dy / d) * 230 });
+      });
+    } else if (sk === 'flame') {
+      SoundFX.play('fire');
+      if (n.f_a3 > 0) {
+        st.hazards.push({ type: 'meteor', x: player.x + player.dirX * 130, y: player.y + player.dirY * 130, r: 108, life: 0.55, maxLife: 0.55, dmg: player.atk * 2.8, poiseDmg: 75 });
+        vfx.spawnFloat(player.x, player.y - 30, '☄️ 隕石天降!', '#fb923c');
+      } else if (n.f_b3 > 0) {
+        vfx.addShockwave(player.x, player.y, 145, '#f97316', 9); vfx.addTrauma(0.5);
+        vfx.spawnParticles(player.x, player.y, '#fb923c', 24);
+        enemies.forEach(e => {
+          const dx = e.x - player.x, dy = e.y - player.y, d = Math.hypot(dx, dy);
+          if (d <= 145 + e.r) { e.burnTimer = 4; damageEnemy(e, player.atk * 2.2, '#fb923c', { isHeavy: true, poiseDmg: 65, prefix: '🌋', kbX: (dx / d) * 250, kbY: (dy / d) * 250 }); }
+        });
+      } else {
+        st.projectiles.push({ fromPlayer: true, x: player.x, y: player.y, vx: player.dirX * 360, vy: player.dirY * 360, r: 11 + n.f_a2 * 3, color: '#f97316', dmg: player.atk * (1.5 + n.f_a2 * 0.3), poiseDmg: 45 + n.f_b2 * 12, life: 1.2, burn: true, kb: 160 + n.f_b2 * 60 });
+      }
+    } else if (sk === 'frost') {
+      SoundFX.play('ice');
+      if (n.i_b2 > 0) { player.shield = Math.max(player.shield, 35 + n.i_b2 * 20); player.shieldTimer = 8; }
+      if (n.i_a3 > 0) {
+        player.buffs.iceBlades = 6.5;
+        vfx.spawnFloat(player.x, player.y - 30, '💠 環身冰刃!', '#7dd3fc');
+      } else if (n.i_b3 > 0) {
+        vfx.addShockwave(player.x, player.y, 160, '#7dd3fc', 8);
+        enemies.forEach(e => { if (Math.hypot(e.x - player.x, e.y - player.y) <= 165) e.freezeTimer = 1.6; });
+        st.hazards.push({ type: 'abs_zero', x: player.x, y: player.y, r: 165, life: 0.85, maxLife: 0.85, dmg: player.atk * 2.5, poiseDmg: 70 });
+      } else {
+        const rad = 115 + n.i_b2 * 22;
+        vfx.addShockwave(player.x, player.y, rad, '#38bdf8', 7);
+        enemies.forEach(e => {
+          if (Math.hypot(e.x - player.x, e.y - player.y) <= rad + e.r) {
+            e.slowTimer = 3.5;
+            damageEnemy(e, player.atk * (1.35 + n.i_a2 * 0.35), '#7dd3fc', { isHeavy: true, poiseDmg: 45 + n.i_a2 * 10, prefix: '❄️' });
+          }
+        });
+      }
+    } else if (sk === 'lightning') {
+      SoundFX.play('thunder');
+      if (n.l_b2 > 0) player.buffs.haste = Math.max(player.buffs.haste, 3 + n.l_b2);
+      if (n.l_a3 > 0) {
+        st.hazards.push({ type: 'storm', x: player.x + player.dirX * 110, y: player.y + player.dirY * 110, r: 120, life: 4.5, maxLife: 4.5, tick: 0.2, dmg: player.atk * 1.15, poiseDmg: 28 });
+        vfx.spawnFloat(player.x, player.y - 30, '🌩️ 雷雲風暴!', '#fde047');
+      } else if (n.l_b3 > 0) {
+        const sx = player.x, sy = player.y;
+        let ex = sx, ey = sy;
+        for (let s = 1; s <= 10; s++) {
+          const tx = sx + player.dirX * s * 18, ty = sy + player.dirY * s * 18;
+          if (!isBlocked(tx, ty, player.r)) { ex = tx; ey = ty; } else break;
+        }
+        player.x = ex; player.y = ey; vfx.applySquashStretch(player, 0.72); vfx.addTrauma(0.38);
+        st.bolts.push({ x1: sx, y1: sy, x2: ex, y2: ey, life: 0.3, color: '#fde047' });
+        enemies.forEach(e => {
+          if (Math.hypot(e.x - (sx + ex) / 2, e.y - (sy + ey) / 2) <= 125) {
+            e.stunTimer = 0.8;
+            damageEnemy(e, player.atk * 2.2, '#fde047', { isHeavy: true, poiseDmg: 65, prefix: '⚡' });
+          }
+        });
+      } else {
+        let curX = player.x, curY = player.y;
+        const hit = new Set(), maxJumps = 3 + n.l_a2 * 2;
+        for (let j = 0; j < maxJumps; j++) {
+          let best = null, bd = 220;
+          enemies.forEach(e => {
+            if (hit.has(e)) return;
+            const d = Math.hypot(e.x - curX, e.y - curY);
+            if (d < bd) { bd = d; best = e; }
+          });
+          if (!best) break;
+          hit.add(best);
+          st.bolts.push({ x1: curX, y1: curY, x2: best.x, y2: best.y, life: 0.25, color: '#fde047' });
+          if (n.l_a2 > 0) best.stunTimer = 0.7;
+          damageEnemy(best, player.atk * 1.4, '#fde047', { isHeavy: true, poiseDmg: 42, prefix: '⚡' });
+          curX = best.x; curY = best.y;
+        }
+      }
+    }
+    RPG.ui.updateHUD();
+  }
+
+  function useEquippedPotion(slot) {
+    const player = RPG.state.player;
+    const vfx = RPG.vfx;
+    RPG.SoundFX.init();
+    const key = player.equippedPotions[slot];
+    if (!key || (player.potions[key] || 0) <= 0) { vfx.showToast('藥水不足，可向村莊商人購買！', '#fca5a5'); return; }
+    player.potions[key]--;
+    RPG.SoundFX.play('heal');
+    if (key === 'hp') {
+      const h = Math.floor(player.maxHp * 0.65);
+      player.hp = Math.min(player.maxHp, player.hp + h);
+      vfx.spawnFloat(player.x, player.y - 24, '+' + h + ' HP', '#4ade80', { isHeal: true });
+    } else if (key === 'haste') {
+      player.buffs.haste = 8; vfx.spawnFloat(player.x, player.y - 24, '💨 疾風加速!', '#7dd3fc');
+    } else if (key === 'fury') {
+      player.buffs.fury = 8; vfx.spawnFloat(player.x, player.y - 24, '🔥 狂暴增傷!', '#fb923c');
+    } else if (key === 'iron') {
+      player.shield += 60; player.shieldTimer = 10; vfx.spawnFloat(player.x, player.y - 24, '🛡️ 護盾 +60', '#93c5fd');
+    } else if (key === 'elixir') {
+      player.hp = player.maxHp;
+      Object.keys(player.cds).forEach(k => player.cds[k] = 0);
+      vfx.spawnFloat(player.x, player.y - 24, '✨ 聖靈全回復!', '#fde047', { isHeal: true });
+    }
+    RPG.ui.updateHUD();
+    RPG.save.saveGame();
+  }
+
+  // 緩衝觸發入口（UI 與按鍵統一呼叫）
+  window.bufferOrMainAction = function () {
+    const player = RPG.state.player;
+    RPG.SoundFX.init();
+    const near = getNearbyInteractable();
+    if (near) { executeMainAction(); return; }
+    if (player.atkCd > 0 || player.dodgeTimer > 0) RPG.InputBuffer.push('attack');
+    else executeMainAction();
+  };
+
+  window.bufferOrDodge = function () {
+    const player = RPG.state.player;
+    RPG.SoundFX.init();
+    if (player.cds.dodge > 0 || player.dodgeTimer > 0) RPG.InputBuffer.push('dodge');
+    else executeDodge();
+  };
+
+  window.bufferOrCastSkill = function (idx) {
+    const player = RPG.state.player;
+    RPG.SoundFX.init();
+    const sk = player.equippedSkills[idx];
+    if (!sk) { window.openSkillModal(); return; }
+    if (player.atkCd > 0 || player.dodgeTimer > 0) RPG.InputBuffer.push('skill', idx);
+    else executeSkillSlot(idx);
+  };
+
+  window.useEquippedPotion = useEquippedPotion;
+
+  RPG.combat = {
+    provokeSquad,
+    damageEnemy,
+    damagePlayer,
+    gainExp,
+    getNearbyInteractable,
+    executeDodge,
+    executeMainAction,
+    executeSkillSlot,
+    useEquippedPotion
+  };
+})(window.RPG = window.RPG || {});

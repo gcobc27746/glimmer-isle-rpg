@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>微光島冒險 (Glimmer Isle RPG) v9 戰鬥深度版</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/hud.css" />
+  <link rel="stylesheet" href="css/modals.css" />
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 頂部 HUD -->
+  <div id="hud-top">
+    <div id="left-hud-col">
+      <div id="status-card" class="glass">
+        <div class="status-row">
+          <span id="hud-lv" class="lv-badge">Lv.1</span>
+          <span id="hud-zone" class="zone-badge">微光村</span>
+        </div>
+        <div class="bar-wrap">
+          <div id="hud-hp-bar" class="bar-fill hp-fill" style="width:100%;"></div>
+          <div id="hud-hp-txt" class="bar-text">100 / 100</div>
+        </div>
+        <div class="bar-wrap" style="height:7px;">
+          <div id="hud-exp-bar" class="bar-fill exp-fill" style="width:0%;"></div>
+        </div>
+        <div class="stats-mini">
+          <span class="stat-pill">⚔️<span id="hud-atk">18</span></span>
+          <span class="stat-pill">💰<span id="hud-gold">40</span></span>
+          <span class="stat-pill">🧪<span id="hud-pot-sum">6</span></span>
+          <span class="stat-pill">📦<span id="hud-chest-cnt">0</span></span>
+        </div>
+      </div>
+      <div id="quest-pill" class="glass">🧭 探索微光島：削韌破防並擊敗精英小隊</div>
+    </div>
+
+    <div id="hud-right">
+      <div id="minimap-box" class="glass" onclick="openWorldMap()" title="點擊開啟世界全圖 (M)">
+        <canvas id="minimapCanvas" width="160" height="160"></canvas>
+      </div>
+      <div class="mini-btns">
+        <button class="icon-btn" onclick="openSkillModal()" title="技能樹 (T)">✨<span id="sp-dot" class="sp-dot">2</span></button>
+        <button class="icon-btn" onclick="toggleMinimap()" title="折疊小地圖">🗺️</button>
+        <button class="icon-btn" onclick="openHelpModal()" title="指南與存檔設定">📖</button>
+        <button id="mute-btn" class="icon-btn" onclick="toggleMute()" title="音效開關">🔊</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 與自檢膠囊 -->
+  <div id="toast-box"></div>
+  <div id="selftest-pill"></div>
+
+  <!-- 底部操作區 -->
+  <div id="hud-bottom">
+    <div id="joy-zone"><div id="joy-knob"></div></div>
+
+    <div id="potion-bar">
+      <button id="pot-btn-0" class="pot-btn" onclick="useEquippedPotion(0)" title="藥水1 (Q)">
+        <span id="pot-ico-0">🧪</span><span id="pot-cnt-0" class="pot-cnt">3</span>
+      </button>
+      <button id="pot-btn-1" class="pot-btn" onclick="useEquippedPotion(1)" title="藥水2 (E)">
+        <span id="pot-ico-1">💨</span><span id="pot-cnt-1" class="pot-cnt">2</span>
+      </button>
+      <button class="pot-cfg" onclick="openPotionModal()" title="配置藥水">⚙</button>
+    </div>
+
+    <div id="action-cluster">
+      <div class="skill-row">
+        <button id="skill-btn-0" class="act-btn btn-skill" onclick="bufferOrCastSkill(0)">
+          <span id="skill-ico-0" class="ico">🌀</span><span id="skill-lbl-0" class="lbl">旋風斬</span>
+          <div id="skill-cd-0" class="cd-mask"></div>
+        </button>
+        <button id="skill-btn-1" class="act-btn btn-skill empty" onclick="bufferOrCastSkill(1)">
+          <span id="skill-ico-1" class="ico">＋</span><span id="skill-lbl-1" class="lbl">技能2</span>
+          <div id="skill-cd-1" class="cd-mask"></div>
+        </button>
+        <button id="skill-btn-2" class="act-btn btn-skill empty" onclick="bufferOrCastSkill(2)">
+          <span id="skill-ico-2" class="ico">＋</span><span id="skill-lbl-2" class="lbl">技能3</span>
+          <div id="skill-cd-2" class="cd-mask"></div>
+        </button>
+      </div>
+      <div class="main-row">
+        <button id="dodge-btn" class="act-btn btn-dodge" onclick="bufferOrDodge()" title="閃避衝刺 (Shift)">
+          <span class="ico">💨</span><span class="lbl">閃避</span>
+          <div id="dodge-cd" class="cd-mask"></div>
+        </button>
+        <button id="main-act-btn" class="act-btn btn-main-atk" onclick="bufferOrMainAction()" title="連擊普攻/對話 (Space/J)">
+          <span id="main-act-ico" class="ico">⚔️</span><span id="main-act-lbl" class="lbl">攻擊</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1. 指南、無障礙與存檔匯出入彈窗 -->
+  <div id="help-modal" class="modal">
+    <div class="modal-card glass">
+      <div class="modal-head">
+        <div class="modal-title">📖 戰鬥深度指南 & 設定 (v9)</div>
+        <button class="close-btn" onclick="closeAllModals()">✕</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <label class="a11y-row">
+          <span>📳 螢幕震動（Trauma 平方曲線）</span>
+          <input id="opt-shake" type="checkbox" onchange="setA11y('screenShake', this.checked)" />
+        </label>
+        <label class="a11y-row">
+          <span>🌙 減少閃光與動態（弱化白閃/微震/形變）</span>
+          <input id="opt-reduced" type="checkbox" onchange="setA11y('reducedMotion', this.checked)" />
+        </label>
+      </div>
+      <div style="font-size:11.5px;line-height:1.55;color:#cbd5e1;background:rgba(255,255,255,0.05);padding:9px;border-radius:10px;">
+        <div><b>⚠️ 前搖預警與閃避：</b>敵人出招前有紅圈扇形/圓形或紅線聚能預警，抓準時機按 <b>💨閃避（Shift）</b> 可獲得 0.22s 無敵幀！</div>
+        <div><b>🛡️ 架勢條與破防硬直：</b>重擊（普攻第3段）與主動技能可大幅削減<b>坦克/精英/Boss</b>的金色架勢條；歸零觸發 <b>1.8s 破防硬直（+40% 易傷）</b>，結束後補滿架勢並啟動 2.2s 銀白霸體保護。</div>
+        <div><b>👥 五大敵人職能：</b>🛡️雜兵、⚡高速群聚、🏰重甲坦克、🎯遠程狙擊、👑增益隊長（金色光環提供護盾與加速，優先擊破！）。</div>
+        <div><b>⌨️ 快捷鍵：</b>WASD 移動｜Space/J 連擊與對話｜Shift 閃避｜1/2/3 技能｜Q/E 藥水｜T 技能樹｜M 世界全圖。</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:5px;">
+        <div style="font-size:11px;color:#94a3b8;">存檔備份（匯出/匯入 JSON 字串）：</div>
+        <textarea id="save-io-area" placeholder="點擊「匯出存檔」產生備份字串，或貼上字串後按「匯入存檔」..."></textarea>
+        <div style="display:flex;gap:6px;">
+          <button class="btn-secondary" style="flex:1;" onclick="exportSaveString()">📤 匯出存檔</button>
+          <button class="btn-secondary" style="flex:1;" onclick="importSaveString()">📥 匯入存檔</button>
+          <button class="btn-danger" onclick="resetSaveConfirm()">🔄 重置</button>
+        </div>
+      </div>
+      <button class="btn-primary" onclick="closeAllModals()">繼續冒險</button>
+    </div>
+  </div>
+
+  <!-- 2. 主軸分支質變技能樹彈窗 -->
+  <div id="skill-modal" class="modal">
+    <div class="modal-card glass">
+      <div class="modal-head">
+        <div class="modal-title">✨ 元素技能樹（剩餘 SP：<span id="modal-sp">0</span>）</div>
+        <button class="close-btn" onclick="closeAllModals()">✕</button>
+      </div>
+      <div class="tab-row">
+        <button id="tab-flame" class="tab-btn active" onclick="switchSkillTab('flame')">🔥 烈焰</button>
+        <button id="tab-frost" class="tab-btn" onclick="switchSkillTab('frost')">❄️ 寒冰</button>
+        <button id="tab-lightning" class="tab-btn" onclick="switchSkillTab('lightning')">⚡ 雷霆</button>
+      </div>
+      <div id="skill-tree-content" class="tree-box"></div>
+      <div style="font-size:11px;color:#94a3b8;">點選下方技能槽配置主動技能（點擊槽位可循環切換已解鎖技能）：</div>
+      <div id="skill-slot-bar" class="slot-row"></div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn-danger" onclick="resetSkillTree()">♻️ 免費重置天賦</button>
+        <button class="btn-primary" onclick="closeAllModals()">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. NPC 對話與商店彈窗 -->
+  <div id="dialog-modal" class="modal">
+    <div class="modal-card glass">
+      <div class="modal-head">
+        <div id="dialog-title" class="modal-title">💬 NPC</div>
+        <button class="close-btn" onclick="closeAllModals()">✕</button>
+      </div>
+      <div id="dialog-body" style="font-size:13px;line-height:1.6;color:#e2e8f0;"></div>
+      <div id="dialog-actions" style="display:flex;flex-direction:column;gap:7px;"></div>
+    </div>
+  </div>
+
+  <!-- 4. 藥水裝備配置彈窗 -->
+  <div id="potion-modal" class="modal">
+    <div class="modal-card glass">
+      <div class="modal-head">
+        <div class="modal-title">🧪 藥水快捷欄配置</div>
+        <button class="close-btn" onclick="closeAllModals()">✕</button>
+      </div>
+      <div id="potion-list" style="display:flex;flex-direction:column;gap:7px;"></div>
+      <button class="btn-primary" onclick="closeAllModals()">完成</button>
+    </div>
+  </div>
+
+  <!-- 5. 已探索世界全圖彈窗 -->
+  <div id="map-modal" class="modal">
+    <div class="modal-card glass">
+      <div class="modal-head">
+        <div class="modal-title">🗺️ 已探索世界全圖</div>
+        <button class="close-btn" onclick="closeAllModals()">✕</button>
+      </div>
+      <canvas id="worldMapCanvas" width="400" height="270"></canvas>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#cbd5e1;">
+        <span>🟡你 🏕️聚落 🏘️村莊 🏰城鎮 🟣寶箱</span>
+        <div style="display:flex;gap:6px;">
+          <button class="close-btn" onclick="zoomWorldMap(1.25)">＋</button>
+          <button class="close-btn" onclick="zoomWorldMap(0.8)">－</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 模組化腳本（使用經典 script 載入順序，支援雙擊 index.html 以 file:// 直接執行） -->
+  <script src="js/config.js"></script>
+  <script src="js/data/potions.js"></script>
+  <script src="js/data/skills.js"></script>
+  <script src="js/data/enemies.js"></script>
+  <script src="js/core/state.js"></script>
+  <script src="js/core/noise.js"></script>
+  <script src="js/core/audio.js"></script>
+  <script src="js/core/input.js"></script>
+  <script src="js/core/save.js"></script>
+  <script src="js/world/world.js"></script>
+  <script src="js/systems/vfx.js"></script>
+  <script src="js/systems/combat.js"></script>
+  <script src="js/systems/update.js"></script>
+  <script src="js/systems/render.js"></script>
+  <script src="js/ui/hud.js"></script>
+  <script src="js/ui/modals.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

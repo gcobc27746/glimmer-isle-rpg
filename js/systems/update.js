@@ -1,0 +1,313 @@
+(function (RPG) {
+  'use strict';
+
+  // 主更新迴圈（含緩衝消費、隊長光環、敵人前搖與破防硬直重置）
+  RPG.update = function (dt) {
+    const st = RPG.state;
+    const player = st.player;
+    const keys = st.keys;
+    const joy = st.joy;
+    const camera = st.camera;
+    const $ = RPG.$;
+    const SoundFX = RPG.SoundFX;
+    const vfx = RPG.vfx;
+    const combat = RPG.combat;
+    const isBlocked = RPG.world.isBlocked;
+
+    st.gameTime += dt;
+    st.frameFloatCount = 0;
+    if (st.isModalOpen) return;
+
+    // 形變回彈與玩家狀態計時
+    const pLerp = 1 - Math.exp(-14 * dt);
+    player.scaleX += (1 - player.scaleX) * pLerp;
+    player.scaleY = 1 / player.scaleX;
+    if (player.hitShakeTimer > 0) player.hitShakeTimer = Math.max(0, player.hitShakeTimer - dt);
+    if (player.hitstunTimer > 0) player.hitstunTimer = Math.max(0, player.hitstunTimer - dt);
+    if (player.atkTimer > 0) player.atkTimer -= dt;
+    if (player.atkCd > 0) player.atkCd -= dt;
+    if (player.spinTimer > 0) player.spinTimer -= dt;
+    if (player.invulnTimer > 0) player.invulnTimer -= dt;
+    if (player.bufferRingTimer > 0) player.bufferRingTimer -= dt;
+    if (player.comboResetTimer > 0) {
+      player.comboResetTimer -= dt;
+      if (player.comboResetTimer <= 0) player.comboStep = 0;
+    }
+    if (player.shieldTimer > 0) { player.shieldTimer -= dt; if (player.shieldTimer <= 0) player.shield = 0; }
+    Object.keys(player.buffs).forEach(k => { if (player.buffs[k] > 0) player.buffs[k] = Math.max(0, player.buffs[k] - dt); });
+    Object.keys(player.cds).forEach(k => { if (player.cds[k] > 0) player.cds[k] = Math.max(0, player.cds[k] - dt); });
+
+    // 消費輸入緩衝（當動作可銜接且無受擊硬直時無縫釋放）
+    if (player.hitstunTimer <= 0 && player.dodgeTimer <= 0) {
+      const buf = RPG.InputBuffer.peekValid();
+      if (buf) {
+        if (buf.type === 'dodge' && player.cds.dodge <= 0) {
+          RPG.InputBuffer.consume(); player.bufferRingTimer = 0.25; combat.executeDodge();
+        } else if (buf.type === 'skill' && player.atkCd <= 0) {
+          RPG.InputBuffer.consume(); player.bufferRingTimer = 0.25; combat.executeSkillSlot(buf.slot);
+        } else if (buf.type === 'attack' && player.atkCd <= 0) {
+          RPG.InputBuffer.consume(); player.bufferRingTimer = 0.25; combat.executeMainAction();
+        }
+      }
+    }
+
+    // 閃避衝刺位移或常規移動
+    if (player.dodgeTimer > 0) {
+      player.dodgeTimer -= dt;
+      if (Math.random() < 0.7) st.afterimages.push({ x: player.x, y: player.y, r: player.r, life: 0.18, maxLife: 0.18 });
+      if (!isBlocked(player.x + player.dodgeVx * dt, player.y, player.r)) player.x += player.dodgeVx * dt;
+      if (!isBlocked(player.x, player.y + player.dodgeVy * dt, player.r)) player.y += player.dodgeVy * dt;
+    } else if (player.hitstunTimer <= 0) {
+      let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+      let my = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+      if (joy.active) { mx = joy.dx; my = joy.dy; }
+      const mag = Math.hypot(mx, my);
+      if (mag > 0.08) {
+        const nx = mx / Math.max(1, mag), ny = my / Math.max(1, mag);
+        player.dirX = nx; player.dirY = ny;
+        const spd = player.speed * (player.buffs.haste > 0 ? 1.4 : 1.0);
+        if (!isBlocked(player.x + nx * spd * dt, player.y, player.r)) player.x += nx * spd * dt;
+        if (!isBlocked(player.x, player.y + ny * spd * dt, player.r)) player.y += ny * spd * dt;
+        player.stepTimer -= dt;
+        if (player.stepTimer <= 0) { player.stepTimer = 0.28; SoundFX.play('step'); }
+      }
+    }
+
+    // 聚落營火回血與重生點更新
+    const safe = RPG.world.getSafeSettlementAt(player.x, player.y);
+    if (safe && Math.hypot(player.x - safe.x, player.y - safe.y) < 55) {
+      if (player.respawnName !== safe.name) {
+        player.respawnX = safe.x; player.respawnY = safe.y + 55; player.respawnName = safe.name;
+        vfx.showToast('🔥 已將重生點設於【' + safe.name + '】', '#fde047');
+      }
+      if (player.hp < player.maxHp) {
+        player.hp = player.maxHp; SoundFX.play('heal');
+        vfx.spawnFloat(player.x, player.y - 24, '營火回滿 HP!', '#4ade80', { isHeal: true });
+        RPG.ui.updateHUD();
+      }
+    }
+
+    // 智慧主鈕切換
+    const near = combat.getNearbyInteractable();
+    const mb = $('main-act-btn');
+    if (near && near.type === 'npc') {
+      mb.className = 'act-btn btn-main-talk'; $('main-act-ico').textContent = '💬'; $('main-act-lbl').textContent = '對話';
+    } else if (near && near.type === 'chest') {
+      mb.className = 'act-btn btn-main-chest'; $('main-act-ico').textContent = '📦'; $('main-act-lbl').textContent = '開啟';
+    } else {
+      mb.className = 'act-btn btn-main-atk'; $('main-act-ico').textContent = '⚔️';
+      $('main-act-lbl').textContent = player.comboStep === 2 ? '重擊3段' : '攻擊';
+    }
+
+    // 技能與閃避冷卻更新
+    for (let i = 0; i < 3; i++) {
+      const sk = player.equippedSkills[i], mask = $('skill-cd-' + i);
+      const cd = sk ? (player.cds[sk] || 0) : 0;
+      mask.classList.toggle('show', cd > 0);
+      if (cd > 0) mask.textContent = cd.toFixed(1);
+    }
+    const dMask = $('dodge-cd');
+    dMask.classList.toggle('show', player.cds.dodge > 0);
+    if (player.cds.dodge > 0) dMask.textContent = player.cds.dodge.toFixed(1);
+
+    const activeChunks = RPG.world.getActiveChunks(2);
+    const enemies = [];
+    activeChunks.forEach(ch => ch.enemies.forEach(e => enemies.push(e)));
+
+    // 環身冰刃
+    if (player.buffs.iceBlades > 0) {
+      enemies.forEach(e => {
+        if (!e.alive) return;
+        if (Math.hypot(e.x - player.x, e.y - player.y) < 88 + e.r && Math.random() < dt * 3.5) {
+          combat.damageEnemy(e, player.atk * 0.55, '#7dd3fc', { isDot: true, poiseDmg: 8, prefix: '💠' });
+        }
+      });
+    }
+
+    // 場地特效更新
+    for (let i = st.hazards.length - 1; i >= 0; i--) {
+      const h = st.hazards[i]; h.life -= dt;
+      if ((h.type === 'meteor' || h.type === 'abs_zero') && h.life <= 0) {
+        vfx.addTrauma(0.55); vfx.addShockwave(h.x, h.y, h.r, h.type === 'meteor' ? '#f97316' : '#bae6fd', 9);
+        vfx.spawnParticles(h.x, h.y, h.type === 'meteor' ? '#fb923c' : '#e0f2fe', 24);
+        enemies.forEach(e => { if (e.alive && Math.hypot(e.x - h.x, e.y - h.y) <= h.r + e.r) combat.damageEnemy(e, h.dmg, '#fde047', { isHeavy: true, poiseDmg: h.poiseDmg || 60 }); });
+        st.hazards.splice(i, 1);
+      } else if (h.type === 'storm') {
+        h.tick -= dt;
+        if (h.tick <= 0) {
+          h.tick = 0.55;
+          enemies.forEach(e => {
+            if (e.alive && Math.hypot(e.x - h.x, e.y - h.y) <= h.r) {
+              st.bolts.push({ x1: h.x, y1: h.y - 40, x2: e.x, y2: e.y, life: 0.2, color: '#fde047' });
+              combat.damageEnemy(e, h.dmg, '#fde047', { isDot: true, poiseDmg: h.poiseDmg || 25, prefix: '⚡' });
+            }
+          });
+        }
+        if (h.life <= 0) st.hazards.splice(i, 1);
+      }
+    }
+
+    // 投射物更新
+    for (let i = st.projectiles.length - 1; i >= 0; i--) {
+      const p = st.projectiles[i];
+      p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+      let hit = false;
+      if (p.fromPlayer) {
+        for (let j = 0; j < enemies.length; j++) {
+          const e = enemies[j];
+          if (e.alive && Math.hypot(e.x - p.x, e.y - p.y) <= p.r + e.r) {
+            if (p.burn) e.burnTimer = 3.5;
+            combat.damageEnemy(e, p.dmg, p.color, { isHeavy: true, poiseDmg: p.poiseDmg || 45, kbX: (p.vx / 360) * (p.kb || 150), kbY: (p.vy / 360) * (p.kb || 150) });
+            hit = true; break;
+          }
+        }
+      } else if (Math.hypot(player.x - p.x, player.y - p.y) <= p.r + player.r) {
+        combat.damagePlayer(p.dmg); hit = true;
+      }
+      if (hit || p.life <= 0) st.projectiles.splice(i, 1);
+    }
+
+    // 計算增益隊長（Leader）光環
+    const leaders = enemies.filter(e => e.alive && e.role === 'leader' && e.staggerTimer <= 0);
+    enemies.forEach(e => {
+      if (!e.alive) return;
+      e.buffedByLeader = false;
+      if (e.role !== 'leader') {
+        for (let i = 0; i < leaders.length; i++) {
+          if (Math.hypot(e.x - leaders[i].x, e.y - leaders[i].y) <= leaders[i].auraR) {
+            e.buffedByLeader = true; break;
+          }
+        }
+      }
+    });
+
+    // 敵人 AI、前搖預警與破防硬直閉環更新
+    enemies.forEach(e => {
+      if (!e.alive) {
+        e.respawnTimer -= dt;
+        if (e.respawnTimer <= 0) {
+          e.alive = true; e.hp = e.maxHp; e.displayHp = e.maxHp;
+          e.poise = e.maxPoise; e.staggerTimer = 0; e.superArmorTimer = 0; e.telegraph = null;
+          e.x = e.homeX; e.y = e.homeY; e.provoked = false;
+        }
+        return;
+      }
+
+      const eLerp = 1 - Math.exp(-14 * dt);
+      e.scaleX += (1 - e.scaleX) * eLerp; e.scaleY = 1 / e.scaleX;
+      if (e.hitShakeTimer > 0) e.hitShakeTimer = Math.max(0, e.hitShakeTimer - dt);
+      if (e.hpDelayTimer > 0) e.hpDelayTimer = Math.max(0, e.hpDelayTimer - dt);
+      else if (e.displayHp > e.hp) e.displayHp += (e.hp - e.displayHp) * Math.min(1, dt * 6.5);
+      if (e.superArmorTimer > 0) e.superArmorTimer = Math.max(0, e.superArmorTimer - dt);
+
+      if (e.burnTimer > 0) {
+        e.burnTimer -= dt; e.burnTick -= dt;
+        if (e.burnTick <= 0) { e.burnTick = 0.85; combat.damageEnemy(e, Math.max(5, player.atk * 0.35), '#fb923c', { isDot: true, prefix: '🔥' }); if (!e.alive) return; }
+      }
+      if (e.slowTimer > 0) e.slowTimer -= dt;
+
+      // 破防硬直（Stagger）倒數：結束瞬間自動補滿架勢並啟動 2.2s 霸體反擊保護
+      if (e.staggerTimer > 0) {
+        e.staggerTimer -= dt;
+        if (e.staggerTimer <= 0) {
+          e.staggerTimer = 0;
+          e.poise = e.maxPoise;
+          e.superArmorTimer = 2.2;
+          vfx.addShockwave(e.x, e.y, 85, '#e2e8f0', 6);
+          vfx.spawnFloat(e.x, e.y - e.r - 22, '🛡️ 霸體反擊!', '#e2e8f0');
+          if (Math.hypot(player.x - e.x, player.y - e.y) <= 85) {
+            const ang = Math.atan2(player.y - e.y, player.x - e.x);
+            player.x += Math.cos(ang) * 36; player.y += Math.sin(ang) * 36;
+          }
+        }
+        return;
+      }
+
+      if (e.freezeTimer > 0) { e.freezeTimer -= dt; return; }
+      if (e.stunTimer > 0) { e.stunTimer -= dt; return; }
+
+      if (Math.hypot(e.knockX, e.knockY) > 5) {
+        e.x += e.knockX * dt; e.y += e.knockY * dt;
+        e.knockX *= Math.pow(0.05, dt); e.knockY *= Math.pow(0.05, dt);
+      }
+
+      // 若正在執行攻擊前搖預警（Pre-Attack Telegraph）
+      if (e.telegraph) {
+        const tg = e.telegraph;
+        tg.timer += dt * (e.buffedByLeader ? 1.2 : 1.0);
+        // 狙擊線在前搖最後 0.15s 前會追蹤玩家，最後 0.15s 鎖定方向讓玩家閃避
+        if (tg.type === 'line' && tg.maxTimer - tg.timer > 0.15) {
+          tg.ang = Math.atan2(player.y - e.y, player.x - e.x);
+        }
+        if (tg.timer >= tg.maxTimer) {
+          // 前搖結束瞬間結算傷害
+          if (tg.type === 'line') {
+            st.projectiles.push({
+              fromPlayer: false, x: e.x, y: e.y,
+              vx: Math.cos(tg.ang) * 410, vy: Math.sin(tg.ang) * 410,
+              r: 7, color: '#f0abfc', dmg: e.atk, life: 1.5
+            });
+          } else if (tg.type === 'circle') {
+            vfx.addShockwave(tg.x, tg.y, tg.r, '#ef4444', 6);
+            vfx.addTrauma(0.28);
+            if (Math.hypot(player.x - tg.x, player.y - tg.y) <= tg.r + player.r * 0.6) combat.damagePlayer(e.atk);
+          } else if (tg.type === 'arc') {
+            const d = Math.hypot(player.x - e.x, player.y - e.y);
+            const diff = Math.abs(Math.atan2(Math.sin(Math.atan2(player.y - e.y, player.x - e.x) - tg.ang), Math.cos(Math.atan2(player.y - e.y, player.x - e.x) - tg.ang)));
+            if (d <= tg.r + player.r * 0.6 && diff <= 0.85) combat.damagePlayer(e.atk);
+          }
+          e.telegraph = null;
+          e.atkCd = 1.15;
+        }
+        return;
+      }
+
+      const dx = player.x - e.x, dy = player.y - e.y, d = Math.hypot(dx, dy);
+      const hostile = !safe && (e.behavior === 'aggressive' || e.provoked);
+      const spd = e.speed * (e.slowTimer > 0 ? 0.55 : 1.0) * (e.buffedByLeader ? 1.25 : 1.0);
+      if (e.atkCd > 0) e.atkCd -= dt;
+
+      if (hostile && d < 350) {
+        if (e.style === 'ranged') {
+          // 狙擊手（Sniper）：保持拉打距離，距離過近會後撤
+          if (d < 150) {
+            e.x -= (dx / d) * spd * 0.9 * dt; e.y -= (dy / d) * spd * 0.9 * dt;
+          } else if (d > e.atkRange) {
+            e.x += (dx / d) * spd * dt; e.y += (dy / d) * spd * dt;
+          }
+          if (d <= e.atkRange + 20 && e.atkCd <= 0) {
+            SoundFX.play('telegraph');
+            vfx.applySquashStretch(e, 0.78);
+            e.telegraph = { type: 'line', timer: 0, maxTimer: e.teleDur, ang: Math.atan2(dy, dx), r: 340 };
+          }
+        } else {
+          // 近戰系（Grunt / Swarm / Tank / Leader）
+          if (d > e.atkRange - 10) {
+            e.x += (dx / d) * spd * dt; e.y += (dy / d) * spd * dt;
+          } else if (e.atkCd <= 0) {
+            SoundFX.play('telegraph');
+            vfx.applySquashStretch(e, 1.26);
+            if (e.style === 'slam') {
+              e.telegraph = { type: 'circle', timer: 0, maxTimer: e.teleDur, x: e.x, y: e.y, r: e.atkRange };
+            } else {
+              e.telegraph = { type: 'arc', timer: 0, maxTimer: e.teleDur, ang: Math.atan2(dy, dx), r: e.atkRange };
+            }
+          }
+        }
+      } else {
+        e.wanderTimer -= dt;
+        if (e.wanderTimer <= 0) { e.wanderTimer = 2 + Math.random() * 2; e.wanderAng = Math.random() * Math.PI * 2; }
+        e.x += Math.cos(e.wanderAng) * spd * 0.35 * dt; e.y += Math.sin(e.wanderAng) * spd * 0.35 * dt;
+      }
+    });
+
+    for (let i = st.particles.length - 1; i >= 0; i--) { const p = st.particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; if (p.life <= 0) st.particles.splice(i, 1); }
+    for (let i = st.floatingTexts.length - 1; i >= 0; i--) { const f = st.floatingTexts[i]; f.y += f.vy * dt; f.life -= dt; if (f.life <= 0) st.floatingTexts.splice(i, 1); }
+    for (let i = st.shockwaves.length - 1; i >= 0; i--) { const s = st.shockwaves[i]; s.life -= dt; s.r = s.maxR * (1 - s.life / s.maxLife); if (s.life <= 0) st.shockwaves.splice(i, 1); }
+    for (let i = st.bolts.length - 1; i >= 0; i--) { st.bolts[i].life -= dt; if (st.bolts[i].life <= 0) st.bolts.splice(i, 1); }
+    for (let i = st.afterimages.length - 1; i >= 0; i--) { st.afterimages[i].life -= dt; if (st.afterimages[i].life <= 0) st.afterimages.splice(i, 1); }
+
+    camera.x += (player.x - st.viewW / 2 - camera.x) * Math.min(1, dt * 8);
+    camera.y += (player.y - st.viewH / 2 - camera.y) * Math.min(1, dt * 8);
+  };
+})(window.RPG = window.RPG || {});

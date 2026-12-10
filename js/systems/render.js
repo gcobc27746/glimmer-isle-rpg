@@ -1,0 +1,334 @@
+(function (RPG) {
+  'use strict';
+
+  // 渲染管線（前搖預警、五職能幾何剪影、隊長光環、雙層血條+架勢條、小地圖與世界全圖）
+  function syncCanvas() {
+    const st = RPG.state;
+    const canvas = RPG.dom.canvas;
+    st.dpr = Math.min(2, window.devicePixelRatio || 1);
+    st.viewW = Math.max(300, window.innerWidth);
+    st.viewH = Math.max(300, window.innerHeight);
+    if (canvas.width !== Math.floor(st.viewW * st.dpr) || canvas.height !== Math.floor(st.viewH * st.dpr)) {
+      canvas.width = Math.floor(st.viewW * st.dpr);
+      canvas.height = Math.floor(st.viewH * st.dpr);
+    }
+  }
+
+  function drawEnemySilhouette(e, flash) {
+    const ctx = RPG.dom.ctx;
+    ctx.fillStyle = (flash && !RPG.state.a11y.reducedMotion) ? '#ffffff' : e.color;
+    ctx.strokeStyle = e.stroke;
+    ctx.lineWidth = e.isElite ? 3 : 2;
+    ctx.beginPath();
+    if (e.role === 'swarm') {
+      // 銳利菱形三角剪影
+      ctx.moveTo(0, -e.r * 1.15); ctx.lineTo(e.r * 1.05, 0); ctx.lineTo(0, e.r * 1.15); ctx.lineTo(-e.r * 1.05, 0); ctx.closePath();
+    } else if (e.role === 'tank') {
+      // 厚重八角重甲剪影
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.PI / 4) * i + Math.PI / 8;
+        const px = Math.cos(a) * e.r, py = Math.sin(a) * e.r;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    } else if (e.role === 'sniper') {
+      // 修長菱鏡剪影
+      ctx.moveTo(0, -e.r * 1.3); ctx.lineTo(e.r * 0.85, 0); ctx.lineTo(0, e.r * 1.3); ctx.lineTo(-e.r * 0.85, 0); ctx.closePath();
+    } else if (e.role === 'leader') {
+      // 六角王冠剪影
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 6;
+        const px = Math.cos(a) * e.r, py = Math.sin(a) * e.r;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    } else {
+      // 近戰雜兵圓盾戰士剪影
+      ctx.arc(0, 0, e.r, 0, Math.PI * 2);
+    }
+    ctx.fill(); ctx.stroke();
+
+    ctx.font = (e.role === 'tank' ? '18px' : '14px') + ' sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(e.badge, 0, 1);
+  }
+
+  function render() {
+    const st = RPG.state;
+    const player = st.player;
+    const camera = st.camera;
+    const ctx = RPG.dom.ctx;
+    const miniCanvas = RPG.dom.miniCanvas;
+    const miniCtx = RPG.dom.miniCtx;
+    const BIOMES = RPG.config.BIOMES;
+    const CHUNK_SIZE = RPG.config.CHUNK_SIZE;
+
+    syncCanvas();
+    ctx.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
+
+    const amp = st.a11y.screenShake ? (camera.trauma * camera.trauma * 18) : 0;
+    const sx = amp > 0.05 ? amp * RPG.noise.smoothNoise1D(st.gameTime * 28, 17) : 0;
+    const sy = amp > 0.05 ? amp * RPG.noise.smoothNoise1D(st.gameTime * 28, 53) : 0;
+
+    ctx.save();
+    ctx.translate(-camera.x + sx, -camera.y + sy);
+
+    const active = RPG.world.getActiveChunks(2);
+
+    // 1. 地表生態系與聚落安全區
+    active.forEach(ch => {
+      ctx.fillStyle = BIOMES[ch.biome].bg;
+      ctx.fillRect(ch.ox, ch.oy, CHUNK_SIZE + 1, CHUNK_SIZE + 1);
+      if (ch.settlement) {
+        const s = ch.settlement;
+        ctx.fillStyle = 'rgba(214, 194, 159, 0.42)';
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.arc(s.x, s.y, 13, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(s.x, s.y, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fef3c7';
+        ctx.fillText('🔥 ' + s.name + ' 營火', s.x, s.y + 28);
+      }
+    });
+
+    // 2. 障礙物、寶箱、NPC
+    active.forEach(ch => {
+      ctx.fillStyle = BIOMES[ch.biome].tree;
+      ch.props.forEach(p => { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); });
+      ch.chests.forEach(c => {
+        ctx.fillStyle = c.opened ? '#475569' : '#d97706';
+        ctx.fillRect(c.x - 13, c.y - 10, 26, 20);
+        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2; ctx.strokeRect(c.x - 13, c.y - 10, 26, 20);
+      });
+      ch.npcs.forEach(n => {
+        ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(n.emoji, n.x, n.y + 1);
+        ctx.font = 'bold 10px sans-serif'; ctx.fillStyle = '#f8fafc';
+        ctx.fillText(n.name, n.x, n.y - n.r - 8);
+      });
+    });
+
+    // 3. 增益隊長金色光環與敵人攻擊前搖預警（Pre-Attack Telegraph）
+    active.forEach(ch => ch.enemies.forEach(e => {
+      if (!e.alive) return;
+      if (e.role === 'leader' && e.staggerTimer <= 0) {
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.09)';
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.42)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(e.x, e.y, e.auraR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      if (e.telegraph) {
+        const tg = e.telegraph;
+        const prog = Math.min(1, tg.timer / tg.maxTimer);
+        if (tg.type === 'circle') {
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
+          ctx.strokeStyle = 'rgba(248, 113, 113, 0.85)';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(tg.x, tg.y, tg.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.34)';
+          ctx.beginPath(); ctx.arc(tg.x, tg.y, tg.r * prog, 0, Math.PI * 2); ctx.fill();
+        } else if (tg.type === 'arc') {
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.18)';
+          ctx.strokeStyle = 'rgba(248, 113, 113, 0.85)';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.arc(e.x, e.y, tg.r, tg.ang - 0.85, tg.ang + 0.85); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.36)';
+          ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.arc(e.x, e.y, tg.r * prog, tg.ang - 0.85, tg.ang + 0.85); ctx.closePath(); ctx.fill();
+        } else if (tg.type === 'line') {
+          const locked = tg.maxTimer - tg.timer <= 0.15;
+          ctx.strokeStyle = locked ? '#fde047' : 'rgba(244, 63, 94, 0.8)';
+          ctx.lineWidth = locked ? 3.5 : 2;
+          ctx.setLineDash(locked ? [] : [6, 5]);
+          ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + Math.cos(tg.ang) * tg.r, e.y + Math.sin(tg.ang) * tg.r); ctx.stroke();
+          ctx.setLineDash([]);
+          // 聚能光球
+          ctx.fillStyle = locked ? '#fde047' : '#f0abfc';
+          ctx.beginPath(); ctx.arc(e.x + Math.cos(tg.ang) * 16, e.y + Math.sin(tg.ang) * 16, 3 + prog * 6, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }));
+
+    // 4. 場地特效與震波
+    st.hazards.forEach(h => {
+      ctx.fillStyle = h.type === 'meteor' ? 'rgba(249,115,22,0.28)' : (h.type === 'storm' ? 'rgba(250,204,21,0.2)' : 'rgba(56,189,248,0.25)');
+      ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill();
+    });
+    st.shockwaves.forEach(s => {
+      ctx.globalAlpha = Math.max(0, s.life / s.maxLife);
+      ctx.strokeStyle = s.color; ctx.lineWidth = s.lw;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+
+    // 5. 敵人本體 + 光環護盾 + 霸體光環 + 雙層血條 + 金色架勢條
+    active.forEach(ch => ch.enemies.forEach(e => {
+      if (!e.alive) return;
+      const mShake = (!st.a11y.reducedMotion && e.hitShakeTimer > 0) ? ((Math.floor(st.gameTime * 60) % 2 ? 1 : -1) * 3) : 0;
+      const flash = e.hitFlashFrames > 0;
+      if (e.hitFlashFrames > 0) e.hitFlashFrames--;
+
+      ctx.save();
+      ctx.translate(e.x + mShake, e.y + e.r);
+      ctx.scale(e.scaleX, e.scaleY);
+      ctx.translate(0, -e.r);
+      drawEnemySilhouette(e, flash);
+
+      // 隊長光環藍盾或銀白霸體保護圈
+      if (e.superArmorTimer > 0) {
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, 0, e.r + 5, 0, Math.PI * 2); ctx.stroke();
+      } else if (e.buffedByLeader) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, e.r + 4, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+
+      // 破防硬直倒數提示
+      if (e.staggerTimer > 0) {
+        ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fde047';
+        ctx.fillText('💫破防 ' + e.staggerTimer.toFixed(1) + 's', e.x, e.y - e.r - 19);
+      }
+
+      // 雙層延遲扣血條
+      const bw = (e.isElite || e.role === 'tank') ? 48 : 34;
+      const bx = e.x - bw / 2, by = e.y - e.r - 13;
+      ctx.fillStyle = 'rgba(15,23,42,0.88)'; ctx.fillRect(bx, by, bw, 5);
+      ctx.fillStyle = '#fef08a'; ctx.fillRect(bx + 1, by + 1, (bw - 2) * Math.max(0, e.displayHp / e.maxHp), 3);
+      ctx.fillStyle = (e.behavior === 'neutral' && !e.provoked) ? '#38bdf8' : '#ef4444';
+      ctx.fillRect(bx + 1, by + 1, (bw - 2) * Math.max(0, e.hp / e.maxHp), 3);
+
+      // 坦克/精英/隊長 琥珀金色架勢條（Poise Bar）
+      if (e.maxPoise > 0) {
+        const py = by + 6;
+        ctx.fillStyle = 'rgba(15,23,42,0.88)'; ctx.fillRect(bx, py, bw, 4);
+        ctx.fillStyle = e.superArmorTimer > 0 ? '#e2e8f0' : '#f59e0b';
+        ctx.fillRect(bx + 1, py + 1, (bw - 2) * Math.max(0, e.poise / e.maxPoise), 2);
+      }
+    }));
+
+    // 6. 玩家角色與殘影
+    st.afterimages.forEach(a => {
+      ctx.globalAlpha = (a.life / a.maxLife) * 0.45;
+      ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    const pShake = (!st.a11y.reducedMotion && player.hitShakeTimer > 0) ? ((Math.floor(st.gameTime * 60) % 2 ? 1 : -1) * 3) : 0;
+    const pFlash = player.hitFlashFrames > 0;
+    if (player.hitFlashFrames > 0) player.hitFlashFrames--;
+
+    if (player.bufferRingTimer > 0) {
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.8)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(player.x, player.y, player.r + 7, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (player.buffs.iceBlades > 0) {
+      for (let i = 0; i < 5; i++) {
+        const a = st.gameTime * 4.8 + i * (Math.PI * 2 / 5);
+        ctx.fillStyle = '#7dd3fc'; ctx.beginPath(); ctx.arc(player.x + Math.cos(a) * 68, player.y + Math.sin(a) * 68, 7, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    if (player.spinTimer > 0) { ctx.strokeStyle = 'rgba(56,189,248,0.85)'; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(player.x, player.y, 72, st.gameTime * 20, st.gameTime * 20 + Math.PI * 1.4); ctx.stroke(); }
+    if (player.atkTimer > 0) {
+      ctx.strokeStyle = player.comboStep === 3 ? 'rgba(251,146,60,0.95)' : 'rgba(254,240,138,0.9)';
+      ctx.lineWidth = player.comboStep === 3 ? 8 : 6;
+      ctx.beginPath(); ctx.arc(player.x, player.y, player.comboStep === 3 ? 56 : 46, player.slashAngle - 0.95, player.slashAngle + 0.95); ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.translate(player.x + pShake, player.y + player.r);
+    ctx.scale(player.scaleX, player.scaleY);
+    ctx.translate(0, -player.r);
+    ctx.fillStyle = (pFlash && !st.a11y.reducedMotion) ? '#ffffff' : '#0284c7';
+    ctx.beginPath(); ctx.arc(0, 0, player.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = player.invulnTimer > 0 ? '#6ee7b7' : '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(player.dirX * 4, player.dirY * 4, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // 7. 投射物、閃電、粒子與等寬描邊跳字
+    st.projectiles.forEach(p => { ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); });
+    st.bolts.forEach(b => { ctx.strokeStyle = b.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke(); });
+    st.particles.forEach(p => {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      if (p.star) {
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const r = k % 2 === 0 ? p.r * 1.4 : p.r * 0.45, a = (Math.PI / 4) * k;
+          if (k === 0) ctx.moveTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
+          else ctx.lineTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
+        }
+        ctx.closePath(); ctx.fill();
+      } else { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
+    });
+    ctx.globalAlpha = 1;
+
+    ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    st.floatingTexts.forEach(f => {
+      ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
+      ctx.font = '900 ' + Math.round(14 * f.scale) + 'px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.lineWidth = 3.5; ctx.strokeStyle = '#090d16'; ctx.strokeText(f.text, f.x, f.y);
+      ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
+    });
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    st.drawCount++;
+
+    // 小地圖渲染
+    const mw = miniCanvas.width, mh = miniCanvas.height, ms = 0.055;
+    miniCtx.fillStyle = '#0f172a'; miniCtx.fillRect(0, 0, mw, mh);
+    active.forEach(ch => {
+      miniCtx.fillStyle = BIOMES[ch.biome].bg;
+      miniCtx.fillRect(mw / 2 + (ch.ox - player.x) * ms, mh / 2 + (ch.oy - player.y) * ms, CHUNK_SIZE * ms + 1, CHUNK_SIZE * ms + 1);
+      if (ch.settlement) {
+        miniCtx.fillStyle = '#34d399';
+        miniCtx.beginPath(); miniCtx.arc(mw / 2 + (ch.settlement.x - player.x) * ms, mh / 2 + (ch.settlement.y - player.y) * ms, 4, 0, Math.PI * 2); miniCtx.fill();
+      }
+      ch.chests.forEach(c => {
+        if (c.opened) return;
+        miniCtx.fillStyle = '#c084fc';
+        miniCtx.fillRect(mw / 2 + (c.x - player.x) * ms - 2, mh / 2 + (c.y - player.y) * ms - 2, 4, 4);
+      });
+    });
+    miniCtx.fillStyle = '#fde047'; miniCtx.beginPath(); miniCtx.arc(mw / 2, mh / 2, 3.5, 0, Math.PI * 2); miniCtx.fill();
+    st.miniDrawCount++;
+  }
+
+  function renderWorldMap() {
+    const st = RPG.state;
+    const player = st.player;
+    const worldCanvas = RPG.dom.worldCanvas;
+    const worldCtx = RPG.dom.worldCtx;
+    const BIOMES = RPG.config.BIOMES;
+    const CHUNK_SIZE = RPG.config.CHUNK_SIZE;
+
+    const w = worldCanvas.width, h = worldCanvas.height;
+    worldCtx.fillStyle = '#090f1d'; worldCtx.fillRect(0, 0, w, h);
+    const scale = 0.032 * st.worldMapZoom;
+    const cx = w / 2 - player.x * scale, cy = h / 2 - player.y * scale;
+    st.exploredChunks.forEach(key => {
+      const [gx, gy] = key.split(',').map(Number);
+      const ch = RPG.world.getChunk(gx, gy);
+      worldCtx.fillStyle = BIOMES[ch.biome].bg;
+      worldCtx.fillRect(cx + ch.ox * scale, cy + ch.oy * scale, CHUNK_SIZE * scale + 1, CHUNK_SIZE * scale + 1);
+      ch.chests.forEach(c => {
+        if (c.opened) return;
+        worldCtx.fillStyle = '#c084fc';
+        worldCtx.fillRect(cx + c.x * scale - 2, cy + c.y * scale - 2, 4, 4);
+      });
+    });
+    st.discoveredSettlements.forEach(s => {
+      worldCtx.fillStyle = '#34d399';
+      worldCtx.beginPath(); worldCtx.arc(cx + s.x * scale, cy + s.y * scale, 5, 0, Math.PI * 2); worldCtx.fill();
+    });
+    worldCtx.fillStyle = '#fde047';
+    worldCtx.beginPath(); worldCtx.arc(cx + player.x * scale, cy + player.y * scale, 4.5, 0, Math.PI * 2); worldCtx.fill();
+  }
+
+  RPG.render = {
+    syncCanvas,
+    drawEnemySilhouette,
+    render,
+    renderWorldMap
+  };
+})(window.RPG = window.RPG || {});

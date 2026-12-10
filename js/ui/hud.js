@@ -1,0 +1,40 @@
+(function (RPG) {
+  'use strict';
+
+  RPG.ui = RPG.ui || {};
+
+  RPG.ui.updateHUD = function () {
+    const $ = RPG.$;
+    const player = RPG.state.player;
+    const POTIONS = RPG.data.POTIONS;
+
+    $('hud-lv').textContent = 'Lv.' + player.level;
+    const safe = RPG.world.getSafeSettlementAt(player.x, player.y);
+    $('hud-zone').textContent = safe ? safe.name : RPG.config.BIOMES[RPG.noise.getBiomeAt(player.x, player.y)].name;
+    $('hud-hp-bar').style.width = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100)) + '%';
+    $('hud-hp-txt').textContent = Math.ceil(player.hp) + ' / ' + player.maxHp + (player.shield > 0 ? ' (+' + Math.ceil(player.shield) + ')' : '');
+    $('hud-exp-bar').style.width = Math.min(100, (player.exp / player.maxExp) * 100) + '%';
+    $('hud-atk').textContent = player.atk;
+    $('hud-gold').textContent = player.gold;
+    const potSum = Object.values(player.potions).reduce((a, b) => a + b, 0);
+    $('hud-pot-sum').textContent = potSum;
+    $('hud-chest-cnt').textContent = player.openedChests.length;
+
+    const dot = $('sp-dot');
+    dot.textContent = player.sp;
+    dot.classList.toggle('show', player.sp > 0);
+
+    for (let i = 0; i < 2; i++) {
+      const pk = player.equippedPotions[i];
+      $('pot-ico-' + i).textContent = POTIONS[pk] ? POTIONS[pk].ico : '🧪';
+      $('pot-cnt-' + i).textContent = player.potions[pk] || 0;
+    }
+    for (let i = 0; i < 3; i++) {
+      const sk = player.equippedSkills[i], btn = $('skill-btn-' + i);
+      const m = sk ? RPG.skills.getSkillMeta(sk) : null;
+      btn.classList.toggle('empty', !m);
+      $('skill-ico-' + i).textContent = m ? m.ico : '＋';
+      $('skill-lbl-' + i).textContent = m ? m.name : '技能' + (i + 1);
+    }
+  };
+})(window.RPG = window.RPG || {});

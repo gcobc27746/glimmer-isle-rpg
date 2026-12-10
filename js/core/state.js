@@ -1,0 +1,80 @@
+(function (RPG) {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  RPG.$ = $;
+
+  const canvas = $('gameCanvas');
+  const miniCanvas = $('minimapCanvas');
+  const worldCanvas = $('worldMapCanvas');
+
+  RPG.dom = {
+    canvas,
+    ctx: canvas.getContext('2d'),
+    miniCanvas,
+    miniCtx: miniCanvas.getContext('2d'),
+    worldCanvas,
+    worldCtx: worldCanvas.getContext('2d')
+  };
+
+  RPG.createDefaultPlayer = function () {
+    return {
+      x: 0, y: 65, r: 17, speed: 230, dirX: 0, dirY: 1,
+      respawnX: 0, respawnY: 65, respawnName: '微光村',
+      level: 1, exp: 0, maxExp: 40,
+      hp: 100, maxHp: 100, shield: 0, shieldTimer: 0,
+      atk: 18, def: 2, gold: 40, sp: 2, critChance: 0.18,
+      weaponLv: 1, armorLv: 1,
+      openedChests: [],
+      nodes: { f_core:0,f_a2:0,f_a3:0,f_b2:0,f_b3:0, i_core:0,i_a2:0,i_a3:0,i_b2:0,i_b3:0, l_core:0,l_a2:0,l_a3:0,l_b2:0,l_b3:0 },
+      equippedSkills: ['whirlwind', null, null],
+      cds: { whirlwind: 0, flame: 0, frost: 0, lightning: 0, dodge: 0 },
+      potions: { hp: 3, haste: 2, fury: 1, iron: 0, elixir: 0 },
+      equippedPotions: ['hp', 'haste'],
+      buffs: { haste: 0, fury: 0, iceBlades: 0 },
+      // 連擊與動作狀態
+      comboStep: 0, comboResetTimer: 0,
+      atkTimer: 0, atkCd: 0, spinTimer: 0, dodgeTimer: 0, dodgeVx: 0, dodgeVy: 0,
+      invulnTimer: 0, hitstunTimer: 0, slashAngle: 0, bufferRingTimer: 0,
+      scaleX: 1, scaleY: 1, hitFlashFrames: 0, hitShakeTimer: 0, stepTimer: 0
+    };
+  };
+
+  const prefersReduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  RPG.state = {
+    viewW: 360,
+    viewH: 640,
+    dpr: 1,
+    worldSeed: RPG.config.DEFAULT_WORLD_SEED,
+    gameTime: 0,
+    isModalOpen: false,
+    currentSkillTab: 'flame',
+    worldMapZoom: 1,
+    hitStopTimer: 0,
+    frameFloatCount: 0,
+    drawCount: 0,
+    miniDrawCount: 0,
+    selfTestDone: false,
+    renderErrorCount: 0,
+
+    a11y: { screenShake: true, reducedMotion: prefersReduced },
+    player: RPG.createDefaultPlayer(),
+    camera: { x: -180, y: -320, trauma: 0 },
+    keys: {},
+    joy: { active: false, id: null, dx: 0, dy: 0 },
+
+    chunks: new Map(),
+    exploredChunks: new Set(),
+    discoveredSettlements: new Map(),
+    settlementCache: new Map(),
+
+    particles: [],
+    floatingTexts: [],
+    projectiles: [],
+    shockwaves: [],
+    hazards: [],
+    bolts: [],
+    afterimages: []
+  };
+})(window.RPG = window.RPG || {});
