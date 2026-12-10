@@ -7,28 +7,33 @@
     return 'eq_' + Date.now().toString(36) + '_' + (itemSeq++);
   }
 
-  // 依來源與等級決定稀有度
-  function rollRarity(source) {
+  // 依來源與危險等級決定稀有度（近村區不直接掉傳奇，隨探索深度逐步解鎖）
+  function rollRarity(source, dangerLv) {
+    const lv = Math.max(1, dangerLv || 1);
     const r = Math.random();
     if (source === 'elite') {
-      if (r < 0.22) return 'legendary';
-      if (r < 0.62) return 'epic';
+      if (lv >= 3 && r < 0.12) return 'legendary';
+      if (lv >= 2 && r < 0.04) return 'legendary';
+      if (lv >= 2 && r < 0.42) return 'epic';
+      if (r < 0.18) return 'epic';
       return 'rare';
     }
     if (source === 'chest') {
-      if (r < 0.14) return 'legendary';
-      if (r < 0.48) return 'epic';
-      return 'rare';
-    }
-    if (source === 'shop') {
-      if (r < 0.12) return 'legendary';
-      if (r < 0.42) return 'epic';
-      if (r < 0.85) return 'rare';
+      if (lv >= 3 && r < 0.08) return 'legendary';
+      if (lv >= 2 && r < 0.30) return 'epic';
+      if (r < 0.10) return 'epic';
+      if (r < 0.72) return 'rare';
       return 'common';
     }
-    // 普通野怪小機率掉落
-    if (r < 0.05) return 'epic';
-    if (r < 0.35) return 'rare';
+    if (source === 'shop') {
+      if (lv >= 4 && r < 0.08) return 'legendary';
+      if (lv >= 2 && r < 0.30) return 'epic';
+      if (r < 0.72) return 'rare';
+      return 'common';
+    }
+    // 普通野怪：以普通為主、偶出精良
+    if (lv >= 3 && r < 0.04) return 'epic';
+    if (r < 0.25) return 'rare';
     return 'common';
   }
 
@@ -37,22 +42,22 @@
     const o = opts || {};
     const slots = ['weapon', 'armor', 'accessory'];
     const slot = o.slot || slots[Math.floor(Math.random() * slots.length)];
-    const rarityKey = o.rarity || rollRarity(o.source || 'chest');
-    const rarity = RPG.data.RARITIES[rarityKey] || RPG.data.RARITIES.rare;
     const lv = Math.max(1, o.level || RPG.state.player.level || 1);
+    const rarityKey = o.rarity || rollRarity(o.source || 'chest', o.dangerLv || lv);
+    const rarity = RPG.data.RARITIES[rarityKey] || RPG.data.RARITIES.rare;
 
     const templates = RPG.data.ITEM_TEMPLATES[slot];
     const tpl = templates[Math.floor(Math.random() * templates.length)];
-    const lvScale = 1 + (lv - 1) * 0.22;
-    const randVar = 0.92 + Math.random() * 0.18;
+    const lvScale = 1 + (lv - 1) * 0.14;
+    const randVar = 0.92 + Math.random() * 0.16;
     const mult = rarity.mult * lvScale * randVar;
 
     const stats = {
       atk: tpl.atk ? Math.max(1, Math.round(tpl.atk * mult)) : 0,
       maxHp: tpl.maxHp ? Math.max(5, Math.round(tpl.maxHp * mult)) : 0,
-      def: tpl.def ? Math.max(1, Math.round(tpl.def * (1 + (lv - 1) * 0.15) * rarity.mult)) : 0,
+      def: tpl.def ? Math.max(1, Math.round(tpl.def * (1 + (lv - 1) * 0.12) * rarity.mult)) : 0,
       crit: tpl.crit ? Math.round(tpl.crit * rarity.mult * 1000) / 1000 : 0,
-      speed: tpl.speed ? Math.round(tpl.speed * (0.85 + rarity.mult * 0.25)) : 0
+      speed: tpl.speed ? Math.round(tpl.speed * (0.85 + rarity.mult * 0.20)) : 0
     };
 
     // 精良以上抽取規則改變型詞條（不重複）

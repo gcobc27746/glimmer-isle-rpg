@@ -9,6 +9,19 @@
     }));
   }
 
+  // 漸近線防禦公式（EHP 線性成長，永遠不會撞 1 點傷害牆或無敵）：Damage = ATK * K / (K + DEF)
+  function calcMitigatedDamage(rawAmount, def) {
+    const K = 25;
+    const safeDef = Math.max(0, def || 0);
+    return Math.max(1, Math.round(rawAmount * (K / (K + safeDef))));
+  }
+
+  // 平滑多項式升級經驗曲線（避免前期連升與後期肝度牆）
+  function getMaxExpForLevel(lv) {
+    const n = Math.max(0, (lv || 1) - 1);
+    return Math.round(55 + n * 35 + n * n * 14);
+  }
+
   function damageEnemy(e, rawDmg, color, opts) {
     if (!e || !e.alive) return;
     const st = RPG.state;
@@ -27,11 +40,11 @@
       }
     }
 
-    // 減傷計算（坦克固有防禦 + 隊長光環 30% 護盾減傷）
-    let dmgReduction = e.defRate || 0;
-    if (e.buffedByLeader) dmgReduction = Math.min(0.65, dmgReduction + 0.30);
+    // === 模組化傷害計算管線（Damage Pipeline）===
+    // ① 基礎傷害 + 適度區間浮動（±8%）
+    const variance = o.noVariance ? 1.0 : (0.92 + Math.random() * 0.16);
 
-    // 裝備詞條乘區：元素共鳴（2種異常或破防）與破防處決（Stagger）
+    // ② 加算增傷桶（狂暴藥水、元素共鳴、破防處決歸入同一加算桶，防止指數爆炸）
     const activeAffixes = RPG.equipment ? RPG.equipment.getActiveAffixes() : new Set();
     let statusCount = 0;
     if (e.burnTimer > 0) statusCount++;
@@ -39,14 +52,24 @@
     if (e.freezeTimer > 0) statusCount++;
     if (e.stunTimer > 0) statusCount++;
     const hasFusion = activeAffixes.has('elemental_fusion') && (statusCount >= 2 || e.staggerTimer > 0);
-    const fusionMult = hasFusion ? 1.28 : 1.0;
-    const bonusCrit = hasFusion ? 0.15 : 0;
+    const bonusCrit = hasFusion ? 0.12 : 0;
 
-    // 破防硬直期間承受傷害獨立乘算 +40%（1.4x），若有破防處決詞條額外 +35%
-    const staggerMult = e.staggerTimer > 0 ? (activeAffixes.has('breaker_surge') ? 1.40 * 1.35 : 1.40) : 1.0;
-    const isCrit = o.canCrit !== false && (o.forceCrit || Math.random() < (player.critChance + bonusCrit));
-    const furyMult = player.buffs.fury > 0 ? 1.45 : 1.0;
-    const dmg = Math.max(1, Math.floor(rawDmg * furyMult * fusionMult * (1 - dmgReduction) * staggerMult * (isCrit ? 1.65 : 1)));
+    let additiveBonus = 0;
+    if (player.buffs.fury > 0) additiveBonus += 0.35;
+    if (hasFusion) additiveBonus += 0.22;
+    if (e.staggerTimer > 0 && activeAffixes.has('breaker_surge')) additiveBonus += 0.25;
+    const additiveMult = 1 + additiveBonus;
+
+    // ③ 獨立乘算區（僅保留給暴擊與破防硬直易傷）
+    const isCrit = o.canCrit !== false && (o.forceCrit || Math.random() < Math.min(0.85, player.critChance + bonusCrit));
+    const critMult = isCrit ? 1.60 : 1.0;
+    const staggerMult = e.staggerTimer > 0 ? 1.35 : 1.0;
+
+    // ④ 敵方減傷與抗性採「乘算疊加」（杜絕疊出 100% 無敵或負承傷）
+    const takenMult = (1 - (e.defRate || 0)) * (e.buffedByLeader ? 0.72 : 1.0);
+
+    // ⑤ 最終最低傷害鉗制（1）
+    const dmg = Math.max(1, Math.round(rawDmg * variance * additiveMult * critMult * staggerMult * takenMult));
 
     e.hp -= dmg;
     e.hitFlashFrames = 3;
@@ -114,10 +137,10 @@
         vfx.addTrauma(0.75); player.sp += 1;
         vfx.showToast('🏆 擊敗精英敵人！獲得 +1 SP', '#fde047');
         if (RPG.equipment) {
-          RPG.equipment.addItemToInventory(RPG.equipment.generateItem({ source: 'elite', level: Math.max(player.level, e.dangerLv) }));
+          RPG.equipment.addItemToInventory(RPG.equipment.generateItem({ source: 'elite', level: Math.max(player.level, e.dangerLv), dangerLv: e.dangerLv }));
         }
-      } else if (RPG.equipment && Math.random() < 0.14) {
-        RPG.equipment.addItemToInventory(RPG.equipment.generateItem({ source: 'mob', level: Math.max(player.level, e.dangerLv) }));
+      } else if (RPG.equipment && Math.random() < 0.05) {
+        RPG.equipment.addItemToInventory(RPG.equipment.generateItem({ source: 'mob', level: Math.max(player.level, e.dangerLv), dangerLv: e.dangerLv }));
       }
       vfx.spawnParticles(e.x, e.y, '#fbbf24', e.isElite ? 20 : 10);
       vfx.spawnFloat(e.x, e.y - 24, '+' + e.gold + 'G', '#fbbf24');
@@ -132,7 +155,7 @@
     const vfx = RPG.vfx;
     if (player.invulnTimer > 0) return;
 
-    let dmg = Math.max(1, amount - player.def);
+    let dmg = calcMitigatedDamage(amount, player.def);
     if (player.shield > 0) {
       const abs = Math.min(player.shield, dmg);
       player.shield -= abs; dmg -= abs;
@@ -167,12 +190,13 @@
     while (player.exp >= player.maxExp) {
       player.exp -= player.maxExp;
       player.level++;
-      player.maxExp = Math.floor(player.maxExp * 1.35);
-      player.baseMaxHp += 18;
-      player.baseAtk += 4;
+      player.maxExp = getMaxExpForLevel(player.level);
+      player.baseMaxHp += 15;
+      player.baseAtk += 3;
       player.baseDef += 1;
       if (RPG.equipment) RPG.equipment.recalcPlayerStats(player);
-      player.hp = player.maxHp;
+      // 升級回復 50% 最大生命（保留藥水與營火的戰術價值）
+      player.hp = Math.min(player.maxHp, player.hp + Math.round(player.maxHp * 0.5));
       player.sp += 1;
       RPG.SoundFX.play('levelup');
       RPG.vfx.spawnParticles(player.x, player.y, '#fde047', 18);
@@ -226,9 +250,9 @@
         RPG.SoundFX.play('coin');
         vfx.spawnParticles(near.obj.x, near.obj.y, '#a855f7', 18);
         vfx.showToast('🎁 開啟寶箱！獲得 ' + gold + 'G 與 +1 SP', '#e9d5ff');
-        if (RPG.equipment) {
-          const chestLv = Math.max(player.level, Math.floor(Math.hypot(near.obj.x, near.obj.y) / 650) + 1);
-          RPG.equipment.addItemToInventory(RPG.equipment.generateItem({ source: 'chest', level: chestLv }));
+        if (RPG.equipment && Math.random() < 0.65) {
+          const chestDanger = Math.max(1, Math.floor(Math.hypot(near.obj.x, near.obj.y) / 650) + 1);
+          RPG.equipment.addItemToInventory(RPG.equipment.generateItem({ source: 'chest', level: Math.max(player.level, chestDanger), dangerLv: chestDanger }));
         }
         RPG.ui.updateHUD();
         RPG.save.saveGame();
@@ -432,6 +456,8 @@
 
   RPG.combat = {
     provokeSquad,
+    calcMitigatedDamage,
+    getMaxExpForLevel,
     damageEnemy,
     damagePlayer,
     gainExp,

@@ -3,12 +3,12 @@
 
   RPG.data = RPG.data || {};
 
-  // 裝備稀有度定義
+  // 裝備稀有度定義（收斂白字膨脹，將強度重心放在規則改變型詞條）
   RPG.data.RARITIES = {
-    common:    { key: 'common',    name: '普通', color: '#cbd5e1', bg: 'rgba(148,163,184,0.14)', mult: 1.0,  affixMin: 0, affixMax: 0, priceMult: 1.0 },
-    rare:      { key: 'rare',      name: '精良', color: '#38bdf8', bg: 'rgba(56,189,248,0.16)',  mult: 1.32, affixMin: 1, affixMax: 1, priceMult: 1.7 },
-    epic:      { key: 'epic',      name: '史詩', color: '#c084fc', bg: 'rgba(192,132,252,0.18)', mult: 1.70, affixMin: 1, affixMax: 2, priceMult: 2.6 },
-    legendary: { key: 'legendary', name: '傳奇', color: '#fbbf24', bg: 'rgba(251,191,36,0.20)',  mult: 2.15, affixMin: 2, affixMax: 2, priceMult: 4.0 }
+    common:    { key: 'common',    name: '普通', color: '#cbd5e1', bg: 'rgba(148,163,184,0.14)', mult: 1.00, affixMin: 0, affixMax: 0, priceMult: 1.0 },
+    rare:      { key: 'rare',      name: '精良', color: '#38bdf8', bg: 'rgba(56,189,248,0.16)',  mult: 1.18, affixMin: 1, affixMax: 1, priceMult: 1.65 },
+    epic:      { key: 'epic',      name: '史詩', color: '#c084fc', bg: 'rgba(192,132,252,0.18)', mult: 1.38, affixMin: 1, affixMax: 2, priceMult: 2.5 },
+    legendary: { key: 'legendary', name: '傳奇', color: '#fbbf24', bg: 'rgba(251,191,36,0.20)',  mult: 1.62, affixMin: 2, affixMax: 2, priceMult: 3.8 }
   };
 
   // 裝備欄位定義
@@ -18,23 +18,23 @@
     accessory: { key: 'accessory', name: '飾品', ico: '💍' }
   };
 
-  // 基礎裝備模板
+  // 基礎裝備模板（以「標準擊殺刀數」校準白字預算）
   RPG.data.ITEM_TEMPLATES = {
     weapon: [
-      { name: '微光長劍', ico: '🗡️', atk: 6, crit: 0.02 },
-      { name: '炎紋戰斧', ico: '🪓', atk: 8, crit: 0.01 },
-      { name: '霜鋒細劍', ico: '⚔️', atk: 5, crit: 0.05 },
-      { name: '雷鳴法刃', ico: '🔱', atk: 7, crit: 0.04 }
+      { name: '微光長劍', ico: '🗡️', atk: 4, crit: 0.02 },
+      { name: '炎紋戰斧', ico: '🪓', atk: 6, crit: 0.01 },
+      { name: '霜鋒細劍', ico: '⚔️', atk: 4, crit: 0.03 },
+      { name: '雷鳴法刃', ico: '🔱', atk: 5, crit: 0.02 }
     ],
     armor: [
-      { name: '遊俠皮甲', ico: '🦺', maxHp: 22, def: 2, speed: 10 },
-      { name: '精鋼胸甲', ico: '🛡️', maxHp: 35, def: 4, speed: 0 },
-      { name: '符文戰袍', ico: '🧥', maxHp: 28, def: 3, crit: 0.02 }
+      { name: '遊俠皮甲', ico: '🦺', maxHp: 15, def: 2, speed: 8 },
+      { name: '精鋼胸甲', ico: '🛡️', maxHp: 22, def: 3, speed: 0 },
+      { name: '符文戰袍', ico: '🧥', maxHp: 18, def: 2, crit: 0.02 }
     ],
     accessory: [
-      { name: '星輝指環', ico: '💍', atk: 3, crit: 0.05 },
-      { name: '風行護符', ico: '🧿', maxHp: 18, speed: 22 },
-      { name: '元素徽記', ico: '🔮', atk: 4, maxHp: 16, def: 1, crit: 0.03 }
+      { name: '星輝指環', ico: '💍', atk: 2, crit: 0.03 },
+      { name: '風行護符', ico: '🧿', maxHp: 14, speed: 16 },
+      { name: '元素徽記', ico: '🔮', atk: 3, maxHp: 12, def: 1, crit: 0.02 }
     ]
   };
 

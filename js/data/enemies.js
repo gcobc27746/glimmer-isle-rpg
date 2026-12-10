@@ -17,10 +17,10 @@
     const cfg = RPG.data.ENEMY_ROLES[role] || RPG.data.ENEMY_ROLES.grunt;
     const dist = Math.hypot(x, y);
     const dangerLv = Math.max(1, Math.floor(dist / 650) + 1);
-    const scale = 1 + (dangerLv - 1) * 0.34;
-    const eliteMult = isElite ? 1.75 : 1.0;
-    const maxHp = Math.floor(42 * scale * cfg.hpMult * eliteMult);
-    const maxPoise = isElite ? Math.max(110, Math.floor(cfg.poise * 1.4)) : cfg.poise;
+    const scale = 1 + (dangerLv - 1) * 0.38;
+    const eliteMult = isElite ? 1.85 : 1.0;
+    const maxHp = Math.floor(56 * scale * cfg.hpMult * eliteMult);
+    const maxPoise = isElite ? Math.max(115, Math.floor(cfg.poise * 1.45)) : cfg.poise;
 
     return {
       x, y, homeX: x, homeY: y,

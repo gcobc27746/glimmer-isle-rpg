@@ -238,7 +238,7 @@
       }
 
       if (Math.hypot(e.knockX, e.knockY) > 5) {
-        e.x += e.knockX * dt; e.y += e.knockY * dt;
+        RPG.world.moveEnemySafe(e, e.knockX * dt, e.knockY * dt);
         e.knockX *= Math.pow(0.05, dt); e.knockY *= Math.pow(0.05, dt);
       }
 
@@ -282,9 +282,9 @@
         if (e.style === 'ranged') {
           // 狙擊手（Sniper）：保持拉打距離，距離過近會後撤
           if (d < 150) {
-            e.x -= (dx / d) * spd * 0.9 * dt; e.y -= (dy / d) * spd * 0.9 * dt;
+            RPG.world.moveEnemySafe(e, -(dx / d) * spd * 0.9 * dt, -(dy / d) * spd * 0.9 * dt);
           } else if (d > e.atkRange) {
-            e.x += (dx / d) * spd * dt; e.y += (dy / d) * spd * dt;
+            RPG.world.moveEnemySafe(e, (dx / d) * spd * dt, (dy / d) * spd * dt);
           }
           if (d <= e.atkRange + 20 && e.atkCd <= 0) {
             SoundFX.play('telegraph');
@@ -294,7 +294,7 @@
         } else {
           // 近戰系（Grunt / Swarm / Tank / Leader）
           if (d > e.atkRange - 10) {
-            e.x += (dx / d) * spd * dt; e.y += (dy / d) * spd * dt;
+            RPG.world.moveEnemySafe(e, (dx / d) * spd * dt, (dy / d) * spd * dt);
           } else if (e.atkCd <= 0) {
             SoundFX.play('telegraph');
             vfx.applySquashStretch(e, 1.26);
@@ -308,7 +308,8 @@
       } else {
         e.wanderTimer -= dt;
         if (e.wanderTimer <= 0) { e.wanderTimer = 2 + Math.random() * 2; e.wanderAng = Math.random() * Math.PI * 2; }
-        e.x += Math.cos(e.wanderAng) * spd * 0.35 * dt; e.y += Math.sin(e.wanderAng) * spd * 0.35 * dt;
+        const hitWall = RPG.world.moveEnemySafe(e, Math.cos(e.wanderAng) * spd * 0.35 * dt, Math.sin(e.wanderAng) * spd * 0.35 * dt);
+        if (hitWall) e.wanderAng += Math.PI * (0.75 + Math.random() * 0.5);
       }
     });
 

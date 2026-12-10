@@ -176,7 +176,7 @@
     const player = st.player;
     const RARITIES = RPG.data.RARITIES;
     const SLOTS = RPG.data.EQUIP_SLOTS;
-    const wCost = 35 * player.weaponLv, aCost = 30 * player.armorLv;
+    const wCost = 45 * player.weaponLv, aCost = 40 * player.armorLv;
 
     $('dialog-body').textContent = '目前基礎強化：武器 Lv.' + player.weaponLv + '（總 ATK ' + player.atk + '）、護甲 Lv.' + player.armorLv + '（總 DEF ' + player.def + '）｜持有金幣：' + player.gold + 'G';
 
@@ -198,8 +198,8 @@
 
     $('dialog-actions').innerHTML =
       '<div style="display:flex;gap:6px;">' +
-        '<button class="btn-secondary" style="flex:1;" onclick="upgradeGear(\'weapon\',' + wCost + ')">⚔️ 鍛造武器 (+6) ' + wCost + 'G</button>' +
-        '<button class="btn-secondary" style="flex:1;" onclick="upgradeGear(\'armor\',' + aCost + ')">🛡️ 鍛造護甲 (+2/+15) ' + aCost + 'G</button>' +
+        '<button class="btn-secondary" style="flex:1;" onclick="upgradeGear(\'weapon\',' + wCost + ')">⚔️ 鍛造武器 (+3) ' + wCost + 'G</button>' +
+        '<button class="btn-secondary" style="flex:1;" onclick="upgradeGear(\'armor\',' + aCost + ')">🛡️ 鍛造護甲 (+2/+12) ' + aCost + 'G</button>' +
       '</div>' +
       '<div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#94a3b8;margin-top:4px;">' +
         '<span>🛍️ 鐵匠詞條裝備貨架（點擊比對屬性）</span>' +
@@ -213,8 +213,8 @@
     const player = RPG.state.player;
     if (player.gold < cost) { RPG.vfx.showToast('金幣不足！', '#fca5a5'); return; }
     player.gold -= cost;
-    if (type === 'weapon') { player.weaponLv++; player.baseAtk += 6; }
-    else { player.armorLv++; player.baseDef += 2; player.baseMaxHp += 15; }
+    if (type === 'weapon') { player.weaponLv++; player.baseAtk += 3; }
+    else { player.armorLv++; player.baseDef += 2; player.baseMaxHp += 12; }
     RPG.equipment.recalcPlayerStats(player);
     RPG.SoundFX.play('coin');
     RPG.vfx.showToast('⚒️ 裝備強化成功！', '#fde047');

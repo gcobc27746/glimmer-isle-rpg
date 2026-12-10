@@ -21,7 +21,7 @@
     return {
       x: 0, y: 65, r: 17, speed: 230, baseSpeed: 230, dirX: 0, dirY: 1,
       respawnX: 0, respawnY: 65, respawnName: '微光村',
-      level: 1, exp: 0, maxExp: 40,
+      level: 1, exp: 0, maxExp: 55,
       hp: 100, maxHp: 100, baseMaxHp: 100, shield: 0, shieldTimer: 0,
       atk: 18, baseAtk: 18, def: 2, baseDef: 2, gold: 40, sp: 2, critChance: 0.18, baseCrit: 0.18,
       weaponLv: 1, armorLv: 1,

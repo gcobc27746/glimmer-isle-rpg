@@ -36,16 +36,50 @@
     return s;
   }
 
-  function getSafeSettlementAt(wx, wy) {
+  function getSafeSettlementAt(wx, wy, extraPad) {
+    const pad = extraPad || 0;
     const span = RPG.config.MACRO_SIZE * RPG.config.CHUNK_SIZE;
     const mx = Math.floor(wx / span), my = Math.floor(wy / span);
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
         const s = getMacroSettlement(mx + dx, my + dy);
-        if (s && Math.hypot(wx - s.x, wy - s.y) <= s.radius) return s;
+        if (s && Math.hypot(wx - s.x, wy - s.y) <= s.radius + pad) return s;
       }
     }
     return null;
+  }
+
+  // 怪物安全移動：禁止穿過樹木／障礙物，且禁止進入聚落安全區
+  function moveEnemySafe(e, dx, dy) {
+    if (!e || e.isDummy) return false;
+    let blocked = false;
+    const safePad = e.r + 14;
+    if (dx !== 0) {
+      const nx = e.x + dx;
+      if (!isBlocked(nx, e.y, e.r) && !getSafeSettlementAt(nx, e.y, safePad)) {
+        e.x = nx;
+      } else {
+        blocked = true;
+      }
+    }
+    if (dy !== 0) {
+      const ny = e.y + dy;
+      if (!isBlocked(e.x, ny, e.r) && !getSafeSettlementAt(e.x, ny, safePad)) {
+        e.y = ny;
+      } else {
+        blocked = true;
+      }
+    }
+    // 若意外落入聚落安全區，將其推離至邊界外
+    const inside = getSafeSettlementAt(e.x, e.y, safePad);
+    if (inside) {
+      const ang = Math.atan2(e.y - inside.y, e.x - inside.x);
+      const outR = inside.radius + safePad + 2;
+      e.x = inside.x + Math.cos(ang) * outR;
+      e.y = inside.y + Math.sin(ang) * outR;
+      blocked = true;
+    }
+    return blocked;
   }
 
   function getChunk(cx, cy) {
@@ -175,6 +209,7 @@
     getSafeSettlementAt,
     getChunk,
     getActiveChunks,
-    isBlocked
+    isBlocked,
+    moveEnemySafe
   };
 })(window.RPG = window.RPG || {});

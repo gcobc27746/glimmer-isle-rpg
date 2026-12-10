@@ -93,10 +93,20 @@
       errs.push('木樁DPS計算異常');
     }
 
+    // 9. 漸近線防禦公式與聚落禁入屏障驗證
+    if (RPG.combat.calcMitigatedDamage(100, 25) !== 50 || RPG.combat.calcMitigatedDamage(100, 500) < 1) {
+      errs.push('漸近線防禦公式異常');
+    }
+    const wallTestMob = RPG.enemies.createEnemyByRole(260, 0, 'grunt', 'sq_test', false, false);
+    RPG.world.moveEnemySafe(wallTestMob, -120, 0);
+    if (Math.hypot(wallTestMob.x, wallTestMob.y) < 220) {
+      errs.push('聚落怪物禁入屏障異常');
+    }
+
     const pill = RPG.$('selftest-pill');
     if (pill) {
       if (errs.length === 0) {
-        pill.textContent = '✅ 系統自檢通過：5 職能 / 裝備詞條防遞迴 / 木樁 DPS / 渲染正常';
+        pill.textContent = '✅ 系統自檢通過：漸近線防禦 / 詞條防遞迴 / 聚落屏障 / 木樁 DPS 正常';
         pill.style.display = 'block';
         pill.style.opacity = '1';
         setTimeout(() => { pill.style.opacity = '0'; setTimeout(() => { pill.style.display = 'none'; }, 550); }, 3500);
