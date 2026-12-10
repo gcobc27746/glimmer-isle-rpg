@@ -262,12 +262,94 @@
     closeAllModals();
   };
 
+  let mapInteractBound = false;
+  function bindWorldMapInteractions() {
+    if (mapInteractBound) return;
+    mapInteractBound = true;
+    const wc = RPG.dom.worldCanvas;
+    if (!wc) return;
+
+    let dragging = false, lastX = 0, lastY = 0, pinchDist = 0;
+
+    // 滑鼠拖曳與滾輪縮放
+    wc.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      dragging = true; lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      const scale = 0.024 * RPG.state.worldMapZoom;
+      RPG.state.worldMapPanX -= (e.clientX - lastX) / scale;
+      RPG.state.worldMapPanY -= (e.clientY - lastY) / scale;
+      lastX = e.clientX; lastY = e.clientY;
+      RPG.render.renderWorldMap();
+    });
+    window.addEventListener('mouseup', () => { dragging = false; });
+
+    wc.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      window.zoomWorldMap(e.deltaY < 0 ? 1.18 : 0.85);
+    }, { passive: false });
+
+    // 手機單指拖曳 + 雙指捏合縮放
+    wc.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      if (e.touches.length === 1) {
+        dragging = true; pinchDist = 0;
+        lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+      } else if (e.touches.length === 2) {
+        dragging = false;
+        pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      }
+    }, { passive: false });
+
+    wc.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      if (e.touches.length === 1 && dragging) {
+        const scale = 0.024 * RPG.state.worldMapZoom;
+        RPG.state.worldMapPanX -= (e.touches[0].clientX - lastX) / scale;
+        RPG.state.worldMapPanY -= (e.touches[0].clientY - lastY) / scale;
+        lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+        RPG.render.renderWorldMap();
+      } else if (e.touches.length === 2 && pinchDist > 0) {
+        const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        const factor = d / pinchDist;
+        if (Math.abs(factor - 1) > 0.02) {
+          RPG.state.worldMapZoom = Math.max(0.45, Math.min(5.5, RPG.state.worldMapZoom * factor));
+          pinchDist = d;
+          RPG.render.renderWorldMap();
+        }
+      }
+    }, { passive: false });
+
+    wc.addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) pinchDist = 0;
+      if (e.touches.length === 0) dragging = false;
+    });
+  }
+
   window.openWorldMap = function () {
     closeAllModals();
     RPG.state.isModalOpen = true;
+    RPG.state.worldMapPanX = 0;
+    RPG.state.worldMapPanY = 0;
     RPG.SoundFX.play('ui');
     RPG.$('map-modal').classList.add('open');
+    bindWorldMapInteractions();
     renderWaypointBar();
+    // 等彈窗顯示取得實際寬高後再精準繪製 1:1 比例地圖
+    requestAnimationFrame(() => RPG.render.renderWorldMap());
+  };
+
+  window.centerWorldMap = function () {
+    RPG.state.worldMapPanX = 0;
+    RPG.state.worldMapPanY = 0;
+    RPG.SoundFX.play('ui');
+    RPG.render.renderWorldMap();
+  };
+
+  window.zoomWorldMap = function (f) {
+    RPG.state.worldMapZoom = Math.max(0.45, Math.min(5.5, RPG.state.worldMapZoom * f));
     RPG.render.renderWorldMap();
   };
 
@@ -297,11 +379,6 @@
     RPG.ui.updateHUD();
     RPG.save.saveGame();
     closeAllModals();
-  };
-
-  window.zoomWorldMap = function (f) {
-    RPG.state.worldMapZoom = Math.max(0.4, Math.min(3.0, RPG.state.worldMapZoom * f));
-    RPG.render.renderWorldMap();
   };
 
   RPG.ui.closeAllModals = closeAllModals;

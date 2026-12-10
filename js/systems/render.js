@@ -694,14 +694,32 @@
     const BIOMES = RPG.config.BIOMES;
     const CHUNK_SIZE = RPG.config.CHUNK_SIZE;
 
-    const w = worldCanvas.width, h = worldCanvas.height;
+    // 依實際 CSS 顯示尺寸與裝置 DPR 動態對齊解析度，徹底消除橫式壓縮變形與模糊
+    const rect = worldCanvas.getBoundingClientRect();
+    const cssW = Math.max(240, Math.round(rect.width || 400));
+    const cssH = Math.max(160, Math.round(rect.height || 240));
+    const mapDpr = Math.min(2, window.devicePixelRatio || 1);
+    if (worldCanvas.width !== Math.round(cssW * mapDpr) || worldCanvas.height !== Math.round(cssH * mapDpr)) {
+      worldCanvas.width = Math.round(cssW * mapDpr);
+      worldCanvas.height = Math.round(cssH * mapDpr);
+    }
+    worldCtx.setTransform(mapDpr, 0, 0, mapDpr, 0, 0);
+
+    const w = cssW, h = cssH;
     worldCtx.fillStyle = '#062033'; worldCtx.fillRect(0, 0, w, h);
-    const scale = 0.022 * st.worldMapZoom;
-    const cx = w / 2 - player.x * scale, cy = h / 2 - player.y * scale;
+    const scale = 0.024 * st.worldMapZoom;
+    const centerWorldX = player.x + (st.worldMapPanX || 0);
+    const centerWorldY = player.y + (st.worldMapPanY || 0);
+    const cx = w / 2 - centerWorldX * scale, cy = h / 2 - centerWorldY * scale;
     const wd = RPG.worldData;
 
     if (wd) {
-      worldCtx.fillStyle = 'rgba(47, 111, 68, 0.35)';
+      // 主大陸與 5 座外島沙岸與陸地輪廓
+      worldCtx.fillStyle = 'rgba(203, 182, 146, 0.25)';
+      wd.MAINLAND_SHAPES.forEach(s => {
+        worldCtx.beginPath(); worldCtx.ellipse(cx + s.x * scale, cy + s.y * scale, (s.rx + 46) * scale, (s.ry + 46) * scale, 0, 0, Math.PI * 2); worldCtx.fill();
+      });
+      worldCtx.fillStyle = 'rgba(47, 111, 68, 0.42)';
       wd.MAINLAND_SHAPES.forEach(s => {
         worldCtx.beginPath(); worldCtx.ellipse(cx + s.x * scale, cy + s.y * scale, s.rx * scale, s.ry * scale, 0, 0, Math.PI * 2); worldCtx.fill();
       });
@@ -725,60 +743,117 @@
     });
 
     if (wd) {
-      worldCtx.strokeStyle = 'rgba(214, 184, 138, 0.55)';
-      worldCtx.lineWidth = 1.6;
+      // 踩踏主徑與支線
+      worldCtx.strokeStyle = 'rgba(214, 184, 138, 0.62)';
+      worldCtx.lineWidth = Math.max(1.5, 2.2 * st.worldMapZoom * 0.6);
       wd.MAIN_TRAILS.forEach(pts => {
         worldCtx.beginPath();
         pts.forEach((p, idx) => idx === 0 ? worldCtx.moveTo(cx + p[0] * scale, cy + p[1] * scale) : worldCtx.lineTo(cx + p[0] * scale, cy + p[1] * scale));
         worldCtx.stroke();
       });
+      if (st.worldMapZoom >= 1.1) {
+        worldCtx.strokeStyle = 'rgba(214, 184, 138, 0.35)';
+        worldCtx.lineWidth = 1.2;
+        worldCtx.setLineDash([4, 5]);
+        wd.SIDE_TRAILS.forEach(pts => {
+          worldCtx.beginPath();
+          pts.forEach((p, idx) => idx === 0 ? worldCtx.moveTo(cx + p[0] * scale, cy + p[1] * scale) : worldCtx.lineTo(cx + p[0] * scale, cy + p[1] * scale));
+          worldCtx.stroke();
+        });
+        worldCtx.setLineDash([]);
+      }
+      // 湖泊、河流、橋樑與山脈
       wd.LAKES.forEach(lk => {
         worldCtx.fillStyle = lk.frozen ? '#bae6fd' : '#0284c7';
         worldCtx.beginPath(); worldCtx.ellipse(cx + lk.x * scale, cy + lk.y * scale, lk.rx * scale, lk.ry * scale, 0, 0, Math.PI * 2); worldCtx.fill();
       });
-      worldCtx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
-      worldCtx.lineWidth = 2.2;
+      worldCtx.strokeStyle = 'rgba(56, 189, 248, 0.88)';
+      worldCtx.lineWidth = Math.max(2, 3.2 * st.worldMapZoom * 0.55);
       wd.RIVERS.forEach(rv => {
         worldCtx.beginPath();
         rv.pts.forEach((p, idx) => idx === 0 ? worldCtx.moveTo(cx + p[0] * scale, cy + p[1] * scale) : worldCtx.lineTo(cx + p[0] * scale, cy + p[1] * scale));
         worldCtx.stroke();
       });
       worldCtx.strokeStyle = '#fde68a';
-      worldCtx.lineWidth = 2.6;
+      worldCtx.lineWidth = Math.max(2.6, 4 * st.worldMapZoom * 0.55);
       wd.BRIDGES.forEach(b => {
         worldCtx.beginPath(); worldCtx.moveTo(cx + b.x1 * scale, cy + b.y1 * scale); worldCtx.lineTo(cx + b.x2 * scale, cy + b.y2 * scale); worldCtx.stroke();
       });
-      worldCtx.strokeStyle = 'rgba(100, 116, 139, 0.85)';
-      worldCtx.lineWidth = 3;
+      worldCtx.strokeStyle = 'rgba(100, 116, 139, 0.88)';
+      worldCtx.lineWidth = Math.max(2.8, 4.2 * st.worldMapZoom * 0.55);
       wd.MOUNTAIN_BARRIERS.forEach(m => {
         worldCtx.beginPath(); worldCtx.moveTo(cx + m.x1 * scale, cy + m.y1 * scale); worldCtx.lineTo(cx + m.x2 * scale, cy + m.y2 * scale); worldCtx.stroke();
       });
+
+      // 放大時顯示區域名稱與建議等級
+      if (st.worldMapZoom >= 1.25) {
+        worldCtx.font = 'bold 9.5px sans-serif';
+        worldCtx.textAlign = 'center';
+        worldCtx.textBaseline = 'middle';
+        wd.REGIONS.concat(wd.ISLANDS).forEach(rg => {
+          const rx = cx + rg.x * scale, ry = cy + rg.y * scale;
+          worldCtx.fillStyle = 'rgba(255,255,255,0.52)';
+          worldCtx.fillText(rg.name + ' Lv.' + rg.minLv + '-' + rg.maxLv, rx, ry);
+        });
+      }
     }
 
+    // 據點與名稱（已探索為亮綠，未探索放大可見淡灰）
     st.discoveredSettlements.forEach(s => {
+      const sx = cx + s.x * scale, sy = cy + s.y * scale;
       worldCtx.fillStyle = '#34d399';
-      worldCtx.beginPath(); worldCtx.arc(cx + s.x * scale, cy + s.y * scale, 5, 0, Math.PI * 2); worldCtx.fill();
+      worldCtx.beginPath(); worldCtx.arc(sx, sy, 5, 0, Math.PI * 2); worldCtx.fill();
+      worldCtx.strokeStyle = '#fff'; worldCtx.lineWidth = 1.2; worldCtx.stroke();
+      if (st.worldMapZoom >= 1.0) {
+        worldCtx.font = 'bold 9.5px sans-serif'; worldCtx.textAlign = 'center'; worldCtx.fillStyle = '#a7f3d0';
+        worldCtx.fillText(s.name, sx, sy - 10);
+      }
     });
 
-    // 標記 4 隻區域 Boss 位置（未擊敗：紅底骷髏💀；已擊敗：綠底✓）
+    // 12 位區域 Boss 位置（依與玩家等級差上色）
     if (RPG.data.BOSS_DEFINITIONS) {
       const defeated = new Set(player.defeatedBosses || []);
       RPG.data.BOSS_DEFINITIONS.forEach(b => {
         const bx = cx + b.x * scale, by = cy + b.y * scale;
         const isDone = defeated.has(b.id);
         worldCtx.fillStyle = isDone ? 'rgba(16, 185, 129, 0.85)' : 'rgba(220, 38, 38, 0.9)';
-        worldCtx.beginPath(); worldCtx.arc(bx, by, 8, 0, Math.PI * 2); worldCtx.fill();
+        worldCtx.beginPath(); worldCtx.arc(bx, by, 7.5, 0, Math.PI * 2); worldCtx.fill();
         worldCtx.strokeStyle = '#fde047'; worldCtx.lineWidth = 1.5; worldCtx.stroke();
-        worldCtx.font = 'bold 10px sans-serif'; worldCtx.textAlign = 'center'; worldCtx.textBaseline = 'middle';
+        worldCtx.font = 'bold 9.5px sans-serif'; worldCtx.textAlign = 'center'; worldCtx.textBaseline = 'middle';
         worldCtx.fillStyle = '#fff';
         worldCtx.fillText(isDone ? '✓' : '💀', bx, by + 0.5);
-        worldCtx.font = 'bold 9px sans-serif'; worldCtx.fillStyle = isDone ? '#6ee7b7' : '#fca5a5';
-        worldCtx.fillText(b.name, bx, by + 14);
+        worldCtx.font = 'bold 9px sans-serif';
+        worldCtx.fillStyle = isDone ? '#6ee7b7' : getLevelColor(b.dangerLv, player.level);
+        worldCtx.fillText(b.name + ' Lv.' + b.dangerLv, bx, by + 13);
       });
     }
 
+    // 超清晰「你在這裡」玩家定位標記（發光外環 + 朝向指標 + 醒目標籤）
+    const px = cx + player.x * scale, py = cy + player.y * scale;
+    worldCtx.fillStyle = 'rgba(250, 204, 21, 0.28)';
+    worldCtx.beginPath(); worldCtx.arc(px, py, 14, 0, Math.PI * 2); worldCtx.fill();
+    worldCtx.strokeStyle = '#fde047'; worldCtx.lineWidth = 2;
+    worldCtx.beginPath(); worldCtx.arc(px, py, 10, 0, Math.PI * 2); worldCtx.stroke();
+    // 朝向小箭頭
+    const dirAng = Math.atan2(player.dirY || 1, player.dirX || 0);
+    worldCtx.save();
+    worldCtx.translate(px, py);
+    worldCtx.rotate(dirAng);
+    worldCtx.fillStyle = '#ffffff';
+    worldCtx.beginPath(); worldCtx.moveTo(13, 0); worldCtx.lineTo(6, -4.5); worldCtx.lineTo(6, 4.5); worldCtx.closePath(); worldCtx.fill();
+    worldCtx.restore();
+    // 核心金點
     worldCtx.fillStyle = '#fde047';
-    worldCtx.beginPath(); worldCtx.arc(cx + player.x * scale, cy + player.y * scale, 4.5, 0, Math.PI * 2); worldCtx.fill();
+    worldCtx.beginPath(); worldCtx.arc(px, py, 5.5, 0, Math.PI * 2); worldCtx.fill();
+    worldCtx.strokeStyle = '#090d16'; worldCtx.lineWidth = 1.8; worldCtx.stroke();
+    // 醒目「📍 你」膠囊標籤
+    worldCtx.font = '900 10px sans-serif'; worldCtx.textAlign = 'center'; worldCtx.textBaseline = 'middle';
+    worldCtx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    worldCtx.fillRect(px - 22, py - 28, 44, 15);
+    worldCtx.strokeStyle = '#fde047'; worldCtx.lineWidth = 1.2;
+    worldCtx.strokeRect(px - 22, py - 28, 44, 15);
+    worldCtx.fillStyle = '#fde047';
+    worldCtx.fillText('📍 你', px, py - 20.5);
   }
 
   RPG.render = {

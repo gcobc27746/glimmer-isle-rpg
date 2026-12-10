@@ -56,6 +56,8 @@
     isModalOpen: false,
     currentSkillTab: 'flame',
     worldMapZoom: 1,
+    worldMapPanX: 0,
+    worldMapPanY: 0,
     unseenGearCount: 0,
     gearFilter: 'all',
     selectedGearRef: null, // { source: 'equipped'|'inventory', slot?: string, id?: string }
