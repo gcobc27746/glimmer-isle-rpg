@@ -103,10 +103,43 @@
       errs.push('聚落怪物禁入屏障異常');
     }
 
+    // 10. 區域 Boss 實例化、漸進任務狀態機與一鍵賣裝驗證
+    const bossDefs = RPG.data.BOSS_DEFINITIONS || [];
+    if (bossDefs.length !== 4 || bossDefs.some(b => RPG.world.getSafeSettlementAt(b.x, b.y) !== null)) {
+      errs.push('區域Boss配置異常');
+    } else {
+      const bInst = RPG.bosses.createBossInstance(bossDefs[0]);
+      if (!bInst.isBoss || bInst.maxPoise < 180) errs.push('Boss實例異常');
+    }
+    const qpTest = RPG.createDefaultPlayer();
+    const s1 = RPG.bosses.getQuestStatus(qpTest).stage;
+    qpTest.totalKills = 1;
+    const s2 = RPG.bosses.getQuestStatus(qpTest).stage;
+    qpTest.nodes.f_core = 1;
+    const s3 = RPG.bosses.getQuestStatus(qpTest).stage;
+    qpTest.defeatedBosses = bossDefs.map(b => b.id);
+    const s4 = RPG.bosses.getQuestStatus(qpTest).stage;
+    if (s1 !== 1 || s2 !== 2 || s3 !== 3 || s4 !== 4) errs.push('任務狀態機異常');
+
+    // 一鍵賣白裝 & 一鍵賣低等藍裝驗證
+    qpTest.level = 5;
+    qpTest.gold = 0;
+    qpTest.inventory = [
+      { id: 'c1', rarity: 'common', level: 1, sellPrice: 10 },
+      { id: 'r_low', rarity: 'rare', level: 2, sellPrice: 30 },
+      { id: 'r_cur', rarity: 'rare', level: 4, sellPrice: 50 },
+      { id: 'e1', rarity: 'epic', level: 1, sellPrice: 80 }
+    ];
+    const resC = RPG.equipment.sellAllCommon(qpTest, true);
+    const resR = RPG.equipment.sellLowLevelRare(qpTest, true);
+    if (resC.count !== 1 || resR.count !== 1 || qpTest.gold !== 40 || qpTest.inventory.length !== 2) {
+      errs.push('一鍵賣裝邏輯異常');
+    }
+
     const pill = RPG.$('selftest-pill');
     if (pill) {
       if (errs.length === 0) {
-        pill.textContent = '✅ 系統自檢通過：漸近線防禦 / 詞條防遞迴 / 聚落屏障 / 木樁 DPS 正常';
+        pill.textContent = '✅ 系統自檢通過：4 區域 Boss / 任務狀態機 / 一鍵賣裝 / 防禦與屏障正常';
         pill.style.display = 'block';
         pill.style.opacity = '1';
         setTimeout(() => { pill.style.opacity = '0'; setTimeout(() => { pill.style.display = 'none'; }, 550); }, 3500);

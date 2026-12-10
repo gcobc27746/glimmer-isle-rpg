@@ -247,7 +247,7 @@
         const tg = e.telegraph;
         tg.timer += dt * (e.buffedByLeader ? 1.2 : 1.0);
         // 狙擊線在前搖最後 0.15s 前會追蹤玩家，最後 0.15s 鎖定方向讓玩家閃避
-        if (tg.type === 'line' && tg.maxTimer - tg.timer > 0.15) {
+        if ((tg.type === 'line' || tg.type === 'multi_line') && tg.maxTimer - tg.timer > 0.15) {
           tg.ang = Math.atan2(player.y - e.y, player.x - e.x);
         }
         if (tg.timer >= tg.maxTimer) {
@@ -258,17 +258,27 @@
               vx: Math.cos(tg.ang) * 410, vy: Math.sin(tg.ang) * 410,
               r: 7, color: '#f0abfc', dmg: e.atk, life: 1.5
             });
+          } else if (tg.type === 'multi_line') {
+            [-0.28, 0, 0.28].forEach(off => {
+              const a = tg.ang + off;
+              st.projectiles.push({
+                fromPlayer: false, x: e.x, y: e.y,
+                vx: Math.cos(a) * 390, vy: Math.sin(a) * 390,
+                r: 8, color: '#fbbf24', dmg: Math.round(e.atk * 0.9), life: 1.6
+              });
+            });
           } else if (tg.type === 'circle') {
             vfx.addShockwave(tg.x, tg.y, tg.r, '#ef4444', 6);
             vfx.addTrauma(0.28);
             if (Math.hypot(player.x - tg.x, player.y - tg.y) <= tg.r + player.r * 0.6) combat.damagePlayer(e.atk);
           } else if (tg.type === 'arc') {
             const d = Math.hypot(player.x - e.x, player.y - e.y);
+            const halfSpread = tg.spread || 0.85;
             const diff = Math.abs(Math.atan2(Math.sin(Math.atan2(player.y - e.y, player.x - e.x) - tg.ang), Math.cos(Math.atan2(player.y - e.y, player.x - e.x) - tg.ang)));
-            if (d <= tg.r + player.r * 0.6 && diff <= 0.85) combat.damagePlayer(e.atk);
+            if (d <= tg.r + player.r * 0.6 && diff <= halfSpread) combat.damagePlayer(e.atk);
           }
           e.telegraph = null;
-          e.atkCd = 1.15;
+          e.atkCd = e.isBoss ? 1.05 : 1.15;
         }
         return;
       }
@@ -278,8 +288,28 @@
       const spd = e.speed * (e.slowTimer > 0 ? 0.55 : 1.0) * (e.buffedByLeader ? 1.25 : 1.0);
       if (e.atkCd > 0) e.atkCd -= dt;
 
-      if (hostile && d < 350) {
-        if (e.style === 'ranged') {
+      if (hostile && d < (e.isBoss ? 460 : 350)) {
+        if (e.style === 'boss') {
+          // 區域 Boss 多招式輪替 AI
+          const pat = e.patterns[e.patternIdx % e.patterns.length];
+          const desiredDist = pat === 'multi_line' ? 240 : (pat === 'nova_slam' ? 140 : 112);
+          if (d > desiredDist) {
+            RPG.world.moveEnemySafe(e, (dx / d) * spd * dt, (dy / d) * spd * dt);
+          } else if (e.atkCd <= 0) {
+            e.patternIdx++;
+            SoundFX.play('telegraph');
+            vfx.applySquashStretch(e, 1.24);
+            if (pat === 'multi_line') {
+              e.telegraph = { type: 'multi_line', timer: 0, maxTimer: 0.95, ang: Math.atan2(dy, dx), r: 380 };
+            } else if (pat === 'nova_slam') {
+              e.telegraph = { type: 'circle', timer: 0, maxTimer: 1.05, x: e.x, y: e.y, r: 155 };
+            } else if (pat === 'slam') {
+              e.telegraph = { type: 'circle', timer: 0, maxTimer: 0.92, x: e.x, y: e.y, r: 125 };
+            } else {
+              e.telegraph = { type: 'arc', timer: 0, maxTimer: 0.85, ang: Math.atan2(dy, dx), r: 128, spread: 1.05 };
+            }
+          }
+        } else if (e.style === 'ranged') {
           // 狙擊手（Sniper）：保持拉打距離，距離過近會後撤
           if (d < 150) {
             RPG.world.moveEnemySafe(e, -(dx / d) * spd * 0.9 * dt, -(dy / d) * spd * 0.9 * dt);
@@ -318,6 +348,34 @@
     for (let i = st.shockwaves.length - 1; i >= 0; i--) { const s = st.shockwaves[i]; s.life -= dt; s.r = s.maxR * (1 - s.life / s.maxLife); if (s.life <= 0) st.shockwaves.splice(i, 1); }
     for (let i = st.bolts.length - 1; i >= 0; i--) { st.bolts[i].life -= dt; if (st.bolts[i].life <= 0) st.bolts.splice(i, 1); }
     for (let i = st.afterimages.length - 1; i >= 0; i--) { st.afterimages[i].life -= dt; if (st.afterimages[i].life <= 0) st.afterimages.splice(i, 1); }
+
+    // 偵測附近存活的區域 Boss，更新頂部 Boss 專屬血條
+    let activeBoss = null, bestBossD = 440;
+    enemies.forEach(e => {
+      if (!e.alive || !e.isBoss) return;
+      const d = Math.hypot(e.x - player.x, e.y - player.y);
+      if (d < bestBossD) { bestBossD = d; activeBoss = e; }
+    });
+    st.activeBoss = activeBoss;
+    const bHud = $('boss-hud');
+    if (bHud) {
+      if (activeBoss) {
+        bHud.classList.add('show');
+        $('boss-hud-name').textContent = activeBoss.badge + ' ' + activeBoss.label + ' (Lv.' + activeBoss.dangerLv + ')';
+        $('boss-hp-bar').style.width = Math.max(0, Math.min(100, (activeBoss.hp / activeBoss.maxHp) * 100)) + '%';
+        $('boss-hp-txt').textContent = Math.ceil(activeBoss.hp) + ' / ' + activeBoss.maxHp;
+        $('boss-poise-bar').style.width = Math.max(0, Math.min(100, (activeBoss.poise / activeBoss.maxPoise) * 100)) + '%';
+      } else {
+        bHud.classList.remove('show');
+      }
+    }
+
+    // 探索時即時更新任務膠囊（顯示最近未擊敗首領距離）
+    if (RPG.bosses && Math.floor(st.gameTime * 2) !== Math.floor((st.gameTime - dt) * 2)) {
+      const q = RPG.bosses.getQuestStatus(player);
+      const qp = $('quest-pill');
+      if (qp && qp.textContent !== q.text) qp.textContent = q.text;
+    }
 
     camera.x += (player.x - st.viewW / 2 - camera.x) * Math.min(1, dt * 8);
     camera.y += (player.y - st.viewH / 2 - camera.y) * Math.min(1, dt * 8);

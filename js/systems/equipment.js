@@ -213,6 +213,55 @@
     return true;
   }
 
+  // 一鍵賣出背包中所有「普通（白裝）」（不動精良以上與已裝備）
+  function sellAllCommon(p, silent) {
+    const player = p || RPG.state.player;
+    let count = 0, totalGold = 0;
+    player.inventory = player.inventory.filter(it => {
+      if (it.rarity === 'common') {
+        count++;
+        totalGold += it.sellPrice || 0;
+        return false;
+      }
+      return true;
+    });
+    if (count > 0) {
+      player.gold += totalGold;
+      if (!silent) {
+        RPG.SoundFX.play('coin');
+        RPG.vfx.showToast('💰 一鍵賣出 ' + count + ' 件普通裝，獲得 +' + totalGold + 'G', '#fde047');
+        RPG.ui.updateHUD();
+        RPG.save.saveGame();
+      }
+    }
+    return { count, totalGold };
+  }
+
+  // 一鍵賣出「低等精良（藍裝）」（等級 <= 玩家等級 - 2，不動史詩／傳奇與當前等級藍裝）
+  function sellLowLevelRare(p, silent) {
+    const player = p || RPG.state.player;
+    const maxLv = (player.level || 1) - 2;
+    let count = 0, totalGold = 0;
+    player.inventory = player.inventory.filter(it => {
+      if (it.rarity === 'rare' && (it.level || 1) <= maxLv) {
+        count++;
+        totalGold += it.sellPrice || 0;
+        return false;
+      }
+      return true;
+    });
+    if (count > 0) {
+      player.gold += totalGold;
+      if (!silent) {
+        RPG.SoundFX.play('coin');
+        RPG.vfx.showToast('💰 一鍵賣出 ' + count + ' 件低等精良裝，獲得 +' + totalGold + 'G', '#7dd3fc');
+        RPG.ui.updateHUD();
+        RPG.save.saveGame();
+      }
+    }
+    return { count, totalGold };
+  }
+
   // 取得或生成鐵匠商店裝備清單
   function getShopStock(forceRefresh) {
     const st = RPG.state;
@@ -357,6 +406,8 @@
     equipItem,
     unequipSlot,
     sellInventoryItem,
+    sellAllCommon,
+    sellLowLevelRare,
     getShopStock,
     tryTriggerCryoAegis,
     onHitEnemyAffixes

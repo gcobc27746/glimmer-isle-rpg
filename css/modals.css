@@ -312,11 +312,38 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
   margin-bottom: 6px;
 }
 
 .bag-header .section-label { margin-bottom: 0; }
-.bag-count { font-size: 10.5px; color: #94a3b8; font-weight: 700; }
+.bag-count { font-size: 10.5px; color: #cbd5e1; font-weight: 700; margin-left: 4px; }
+
+.bag-quick-btns {
+  display: flex;
+  gap: 4px;
+}
+
+.bag-quick-btn {
+  padding: 3px 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+  font-size: 9.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bag-quick-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  border-color: rgba(148, 163, 184, 0.25);
+  background: rgba(30, 41, 59, 0.5);
+  color: #94a3b8;
+}
 
 .bag-tabs {
   display: flex;

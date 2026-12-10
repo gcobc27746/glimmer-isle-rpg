@@ -50,6 +50,18 @@
     </div>
   </div>
 
+  <!-- Boss 專屬血條與架勢條（靠近區域首領時顯示） -->
+  <div id="boss-hud" class="glass">
+    <div id="boss-hud-name" class="boss-hud-name">👑 區域首領</div>
+    <div class="bar-wrap" style="height:12px;margin-bottom:3px;">
+      <div id="boss-hp-bar" class="bar-fill hp-fill" style="width:100%;"></div>
+      <div id="boss-hp-txt" class="bar-text">500 / 500</div>
+    </div>
+    <div class="bar-wrap" style="height:5px;margin-bottom:0;">
+      <div id="boss-poise-bar" class="bar-fill poise-fill" style="width:100%;"></div>
+    </div>
+  </div>
+
   <!-- Toast 與自檢膠囊 -->
   <div id="toast-box"></div>
   <div id="selftest-pill"></div>
@@ -190,7 +202,7 @@
       </div>
       <canvas id="worldMapCanvas" width="400" height="270"></canvas>
       <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#cbd5e1;">
-        <span>🟡你 🏕️聚落 🏘️村莊 🏰城鎮 🟣寶箱</span>
+        <span>🟡你 🏕️聚落 🏘️村莊 🏰城鎮 🟣寶箱 💀首領</span>
         <div style="display:flex;gap:6px;">
           <button class="close-btn" onclick="zoomWorldMap(1.25)">＋</button>
           <button class="close-btn" onclick="zoomWorldMap(0.8)">－</button>
@@ -223,8 +235,11 @@
         <!-- 右欄：背包分類與純圖示格子 -->
         <div class="gear-bag-panel">
           <div class="bag-header">
-            <span class="section-label">背包</span>
-            <span id="inv-count" class="bag-count">0 / 24</span>
+            <span class="section-label">背包 <span id="inv-count" class="bag-count">0 / 24</span></span>
+            <div class="bag-quick-btns">
+              <button id="sell-common-btn" class="bag-quick-btn" onclick="doSellAllCommon()" title="賣出背包中所有普通(白)裝">💰 賣白裝</button>
+              <button id="sell-low-rare-btn" class="bag-quick-btn" onclick="doSellLowRare()" title="賣出比自身等級低 2 級以上的精良(藍)裝">💰 賣低等藍裝</button>
+            </div>
           </div>
           <div id="bag-filter-tabs" class="bag-tabs"></div>
           <div id="gear-inv-grid" class="inv-icon-grid"></div>
@@ -243,6 +258,7 @@
   <script src="js/data/potions.js"></script>
   <script src="js/data/skills.js"></script>
   <script src="js/data/enemies.js"></script>
+  <script src="js/data/bosses.js"></script>
   <script src="js/data/equipment.js"></script>
   <script src="js/core/state.js"></script>
   <script src="js/core/noise.js"></script>

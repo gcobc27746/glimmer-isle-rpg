@@ -130,10 +130,23 @@
     }
 
     if (!e.isDummy && e.hp <= 0) {
-      e.alive = false; e.provoked = false; e.telegraph = null; e.respawnTimer = e.isElite ? 35 : 22;
+      e.alive = false; e.provoked = false; e.telegraph = null;
+      e.respawnTimer = e.isBoss ? 90 : (e.isElite ? 35 : 22);
       player.gold += e.gold;
+      player.totalKills = (player.totalKills || 0) + 1;
       SoundFX.play('coin');
-      if (e.isElite) {
+      if (e.isBoss) {
+        vfx.addTrauma(0.85);
+        player.sp += 2;
+        if (!Array.isArray(player.defeatedBosses)) player.defeatedBosses = [];
+        const firstClear = !player.defeatedBosses.includes(e.bossId);
+        if (firstClear) player.defeatedBosses.push(e.bossId);
+        vfx.showToast('👑 討伐區域首領【' + e.label + '】！獲得 +2 SP（90s 後可再挑戰）', '#fde047');
+        if (RPG.equipment) {
+          const bossRarity = Math.random() < 0.45 ? 'legendary' : 'epic';
+          RPG.equipment.addItemToInventory(RPG.equipment.generateItem({ source: 'elite', rarity: bossRarity, level: Math.max(player.level, e.dangerLv), dangerLv: e.dangerLv }));
+        }
+      } else if (e.isElite) {
         vfx.addTrauma(0.75); player.sp += 1;
         vfx.showToast('🏆 擊敗精英敵人！獲得 +1 SP', '#fde047');
         if (RPG.equipment) {
@@ -142,7 +155,7 @@
       } else if (RPG.equipment && Math.random() < 0.05) {
         RPG.equipment.addItemToInventory(RPG.equipment.generateItem({ source: 'mob', level: Math.max(player.level, e.dangerLv), dangerLv: e.dangerLv }));
       }
-      vfx.spawnParticles(e.x, e.y, '#fbbf24', e.isElite ? 20 : 10);
+      vfx.spawnParticles(e.x, e.y, '#fbbf24', e.isBoss ? 30 : (e.isElite ? 20 : 10));
       vfx.spawnFloat(e.x, e.y - 24, '+' + e.gold + 'G', '#fbbf24');
       gainExp(e.exp);
       RPG.ui.updateHUD();

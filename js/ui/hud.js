@@ -31,6 +31,12 @@
       gDot.classList.toggle('show', unseen > 0);
     }
 
+    if (RPG.bosses) {
+      const q = RPG.bosses.getQuestStatus(player);
+      const qp = $('quest-pill');
+      if (qp) qp.textContent = q.text;
+    }
+
     for (let i = 0; i < 2; i++) {
       const pk = player.equippedPotions[i];
       $('pot-ico-' + i).textContent = POTIONS[pk] ? POTIONS[pk].ico : '🧪';

@@ -31,6 +31,22 @@
       ctx.fillText('🎯', 0, 1);
       return;
     }
+    if (e.role === 'boss') {
+      // 區域首領十芒星冠剪影與外圍威壓光環
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const rad = i % 2 === 0 ? e.r * 1.12 : e.r * 0.82;
+        const a = (Math.PI / 5) * i - Math.PI / 2;
+        const px = Math.cos(a) * rad, py = Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.font = '24px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(e.badge, 0, 1);
+      return;
+    }
     ctx.beginPath();
     if (e.role === 'swarm') {
       // 銳利菱形三角剪影
@@ -87,10 +103,47 @@
 
     const active = RPG.world.getActiveChunks(2);
 
-    // 1. 地表生態系與聚落安全區
+    // 1. 地表生態系、相鄰區塊柔和漸層過渡、確定性地面紋理與聚落安全區
+    const hash2D = RPG.noise.hash2D;
+    const blendW = 76;
     active.forEach(ch => {
       ctx.fillStyle = BIOMES[ch.biome].bg;
       ctx.fillRect(ch.ox, ch.oy, CHUNK_SIZE + 1, CHUNK_SIZE + 1);
+
+      // 確定性地表微紋理（柔化純色方塊感）
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+      for (let i = 0; i < 6; i++) {
+        const gx = ch.ox + 40 + hash2D(ch.cx * 17 + i, ch.cy, st.worldSeed + 401) * (CHUNK_SIZE - 80);
+        const gy = ch.oy + 40 + hash2D(ch.cx, ch.cy * 17 + i, st.worldSeed + 402) * (CHUNK_SIZE - 80);
+        const gr = 14 + hash2D(i, ch.cx * 7 + ch.cy, st.worldSeed + 403) * 26;
+        ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI * 2); ctx.fill();
+      }
+    });
+
+    // 相鄰生態系交界羽化漸層（消除生硬方塊切線）
+    active.forEach(ch => {
+      const rightCh = st.chunks.get((ch.cx + 1) + ',' + ch.cy);
+      if (rightCh && rightCh.biome !== ch.biome) {
+        const bx = ch.ox + CHUNK_SIZE;
+        const grad = ctx.createLinearGradient(bx - blendW / 2, 0, bx + blendW / 2, 0);
+        grad.addColorStop(0, BIOMES[ch.biome].bg);
+        grad.addColorStop(1, BIOMES[rightCh.biome].bg);
+        ctx.fillStyle = grad;
+        ctx.fillRect(bx - blendW / 2, ch.oy, blendW, CHUNK_SIZE + 1);
+      }
+      const downCh = st.chunks.get(ch.cx + ',' + (ch.cy + 1));
+      if (downCh && downCh.biome !== ch.biome) {
+        const by = ch.oy + CHUNK_SIZE;
+        const grad = ctx.createLinearGradient(0, by - blendW / 2, 0, by + blendW / 2);
+        grad.addColorStop(0, BIOMES[ch.biome].bg);
+        grad.addColorStop(1, BIOMES[downCh.biome].bg);
+        ctx.fillStyle = grad;
+        ctx.fillRect(ch.ox, by - blendW / 2, CHUNK_SIZE + 1, blendW);
+      }
+    });
+
+    // 聚落安全區與營火
+    active.forEach(ch => {
       if (ch.settlement) {
         const s = ch.settlement;
         ctx.fillStyle = 'rgba(214, 194, 159, 0.42)';
@@ -102,14 +155,36 @@
       }
     });
 
-    // 2. 障礙物、寶箱、NPC
+    // 2. 障礙物、微光脈動寶箱、NPC
+    const chestPulse = st.a11y.reducedMotion ? 0.5 : (0.5 + 0.5 * Math.sin(st.gameTime * 3.8));
     active.forEach(ch => {
       ctx.fillStyle = BIOMES[ch.biome].tree;
       ch.props.forEach(p => { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); });
       ch.chests.forEach(c => {
+        if (!c.opened) {
+          // 未開啟寶箱呼吸柔光外環與浮動星芒
+          ctx.fillStyle = 'rgba(251, 191, 36, ' + (0.12 + chestPulse * 0.16).toFixed(2) + ')';
+          ctx.beginPath(); ctx.arc(c.x, c.y, 20 + chestPulse * 6, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(253, 224, 71, ' + (0.35 + chestPulse * 0.45).toFixed(2) + ')';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(c.x, c.y, 18 + chestPulse * 4, 0, Math.PI * 2); ctx.stroke();
+        }
         ctx.fillStyle = c.opened ? '#475569' : '#d97706';
         ctx.fillRect(c.x - 13, c.y - 10, 26, 20);
-        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2; ctx.strokeRect(c.x - 13, c.y - 10, 26, 20);
+        ctx.strokeStyle = c.opened ? '#94a3b8' : '#fde047'; ctx.lineWidth = 2; ctx.strokeRect(c.x - 13, c.y - 10, 26, 20);
+        if (!c.opened) {
+          ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#fef08a';
+          ctx.fillText('✦', c.x, c.y - 17 - chestPulse * 3);
+          if (Math.hypot(player.x - c.x, player.y - c.y) <= 95) {
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+            ctx.fillRect(c.x - 28, c.y - 38, 56, 16);
+            ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1;
+            ctx.strokeRect(c.x - 28, c.y - 38, 56, 16);
+            ctx.font = 'bold 10px sans-serif'; ctx.fillStyle = '#fde047';
+            ctx.fillText('📦 開啟', c.x, c.y - 30);
+          }
+        }
       });
       ch.npcs.forEach(n => {
         ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fill();
@@ -141,18 +216,23 @@
           ctx.fillStyle = 'rgba(239, 68, 68, 0.34)';
           ctx.beginPath(); ctx.arc(tg.x, tg.y, tg.r * prog, 0, Math.PI * 2); ctx.fill();
         } else if (tg.type === 'arc') {
+          const sp = tg.spread || 0.85;
           ctx.fillStyle = 'rgba(239, 68, 68, 0.18)';
           ctx.strokeStyle = 'rgba(248, 113, 113, 0.85)';
           ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.arc(e.x, e.y, tg.r, tg.ang - 0.85, tg.ang + 0.85); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.arc(e.x, e.y, tg.r, tg.ang - sp, tg.ang + sp); ctx.closePath(); ctx.fill(); ctx.stroke();
           ctx.fillStyle = 'rgba(239, 68, 68, 0.36)';
-          ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.arc(e.x, e.y, tg.r * prog, tg.ang - 0.85, tg.ang + 0.85); ctx.closePath(); ctx.fill();
-        } else if (tg.type === 'line') {
+          ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.arc(e.x, e.y, tg.r * prog, tg.ang - sp, tg.ang + sp); ctx.closePath(); ctx.fill();
+        } else if (tg.type === 'line' || tg.type === 'multi_line') {
           const locked = tg.maxTimer - tg.timer <= 0.15;
+          const offsets = tg.type === 'multi_line' ? [-0.28, 0, 0.28] : [0];
           ctx.strokeStyle = locked ? '#fde047' : 'rgba(244, 63, 94, 0.8)';
           ctx.lineWidth = locked ? 3.5 : 2;
           ctx.setLineDash(locked ? [] : [6, 5]);
-          ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + Math.cos(tg.ang) * tg.r, e.y + Math.sin(tg.ang) * tg.r); ctx.stroke();
+          offsets.forEach(off => {
+            const a = tg.ang + off;
+            ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + Math.cos(a) * tg.r, e.y + Math.sin(a) * tg.r); ctx.stroke();
+          });
           ctx.setLineDash([]);
           // 聚能光球
           ctx.fillStyle = locked ? '#fde047' : '#f0abfc';
@@ -329,6 +409,21 @@
         miniCtx.fillRect(mw / 2 + (c.x - player.x) * ms - 2, mh / 2 + (c.y - player.y) * ms - 2, 4, 4);
       });
     });
+    // 小地圖邊緣顯示最近未擊敗區域 Boss 的方向指標（紅色光點）
+    if (RPG.bosses) {
+      const nearest = RPG.bosses.getNearestUndefeatedBoss(player);
+      if (nearest) {
+        const bx = mw / 2 + (nearest.def.x - player.x) * ms;
+        const by = mh / 2 + (nearest.def.y - player.y) * ms;
+        const inBounds = bx >= 8 && bx <= mw - 8 && by >= 8 && by <= mh - 8;
+        const ang = Math.atan2(nearest.def.y - player.y, nearest.def.x - player.x);
+        const ix = inBounds ? bx : (mw / 2 + Math.cos(ang) * (mw / 2 - 8));
+        const iy = inBounds ? by : (mh / 2 + Math.sin(ang) * (mh / 2 - 8));
+        miniCtx.fillStyle = '#ef4444';
+        miniCtx.beginPath(); miniCtx.arc(ix, iy, 4.5, 0, Math.PI * 2); miniCtx.fill();
+        miniCtx.strokeStyle = '#fde047'; miniCtx.lineWidth = 1.5; miniCtx.stroke();
+      }
+    }
     miniCtx.fillStyle = '#fde047'; miniCtx.beginPath(); miniCtx.arc(mw / 2, mh / 2, 3.5, 0, Math.PI * 2); miniCtx.fill();
     st.miniDrawCount++;
   }
@@ -360,6 +455,24 @@
       worldCtx.fillStyle = '#34d399';
       worldCtx.beginPath(); worldCtx.arc(cx + s.x * scale, cy + s.y * scale, 5, 0, Math.PI * 2); worldCtx.fill();
     });
+
+    // 標記 4 隻區域 Boss 位置（未擊敗：紅底骷髏💀；已擊敗：綠底✓）
+    if (RPG.data.BOSS_DEFINITIONS) {
+      const defeated = new Set(player.defeatedBosses || []);
+      RPG.data.BOSS_DEFINITIONS.forEach(b => {
+        const bx = cx + b.x * scale, by = cy + b.y * scale;
+        const isDone = defeated.has(b.id);
+        worldCtx.fillStyle = isDone ? 'rgba(16, 185, 129, 0.85)' : 'rgba(220, 38, 38, 0.9)';
+        worldCtx.beginPath(); worldCtx.arc(bx, by, 8, 0, Math.PI * 2); worldCtx.fill();
+        worldCtx.strokeStyle = '#fde047'; worldCtx.lineWidth = 1.5; worldCtx.stroke();
+        worldCtx.font = 'bold 10px sans-serif'; worldCtx.textAlign = 'center'; worldCtx.textBaseline = 'middle';
+        worldCtx.fillStyle = '#fff';
+        worldCtx.fillText(isDone ? '✓' : '💀', bx, by + 0.5);
+        worldCtx.font = 'bold 9px sans-serif'; worldCtx.fillStyle = isDone ? '#6ee7b7' : '#fca5a5';
+        worldCtx.fillText(b.name, bx, by + 14);
+      });
+    }
+
     worldCtx.fillStyle = '#fde047';
     worldCtx.beginPath(); worldCtx.arc(cx + player.x * scale, cy + player.y * scale, 4.5, 0, Math.PI * 2); worldCtx.fill();
   }

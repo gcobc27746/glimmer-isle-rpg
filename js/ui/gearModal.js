@@ -237,8 +237,20 @@
       '<button class="bag-tab' + (filter === t.key ? ' active' : '') + '" onclick="setBagFilter(\'' + t.key + '\')">' + t.label + '</button>'
     ).join('');
 
-    // 4. 右側：背包純圖示網格
+    // 4. 右側：背包純圖示網格 + 一鍵賣裝按鈕狀態
     $('inv-count').textContent = player.inventory.length + ' / 24';
+    const commonCnt = player.inventory.filter(it => it.rarity === 'common').length;
+    const lowRareCnt = player.inventory.filter(it => it.rarity === 'rare' && (it.level || 1) <= (player.level || 1) - 2).length;
+    const btnCommon = $('sell-common-btn');
+    if (btnCommon) {
+      btnCommon.disabled = commonCnt === 0;
+      btnCommon.textContent = commonCnt > 0 ? ('💰 賣白裝(' + commonCnt + ')') : '💰 賣白裝';
+    }
+    const btnLowRare = $('sell-low-rare-btn');
+    if (btnLowRare) {
+      btnLowRare.disabled = lowRareCnt === 0;
+      btnLowRare.textContent = lowRareCnt > 0 ? ('💰 賣低等藍(' + lowRareCnt + ')') : '💰 賣低等藍裝';
+    }
     const filtered = filter === 'all' ? player.inventory : player.inventory.filter(it => it.slot === filter);
     const gridEl = $('gear-inv-grid');
     if (filtered.length === 0) {
@@ -323,6 +335,18 @@
 
   window.doSellGear = function (id) {
     RPG.equipment.sellInventoryItem(id);
+    RPG.state.selectedGearRef = null;
+    renderGearModal();
+  };
+
+  window.doSellAllCommon = function () {
+    RPG.equipment.sellAllCommon();
+    RPG.state.selectedGearRef = null;
+    renderGearModal();
+  };
+
+  window.doSellLowRare = function () {
+    RPG.equipment.sellLowLevelRare();
     RPG.state.selectedGearRef = null;
     renderGearModal();
   };

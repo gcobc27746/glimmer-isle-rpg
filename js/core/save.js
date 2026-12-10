@@ -16,6 +16,8 @@
           baseMaxHp: p.baseMaxHp, baseAtk: p.baseAtk, baseDef: p.baseDef, baseCrit: p.baseCrit, baseSpeed: p.baseSpeed,
           weaponLv: p.weaponLv, armorLv: p.armorLv,
           equipment: p.equipment, inventory: p.inventory,
+          defeatedBosses: p.defeatedBosses || [],
+          totalKills: p.totalKills || 0,
           openedChests: p.openedChests, nodes: p.nodes,
           equippedSkills: p.equippedSkills, potions: p.potions, equippedPotions: p.equippedPotions
         }
@@ -51,6 +53,8 @@
           };
         }
         if (!Array.isArray(dp.inventory)) st.player.inventory = [];
+        if (!Array.isArray(dp.defeatedBosses)) st.player.defeatedBosses = [];
+        if (typeof dp.totalKills !== 'number') st.player.totalKills = 0;
         if (RPG.equipment) RPG.equipment.recalcPlayerStats(st.player);
       }
     } catch (e) {}

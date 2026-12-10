@@ -114,12 +114,24 @@
       }
     }
 
+    // 區域 Boss 生成（清除周圍 135px 障礙物作為競技場）
+    const chunkBosses = [];
+    if (RPG.data.BOSS_DEFINITIONS) {
+      RPG.data.BOSS_DEFINITIONS.forEach(def => {
+        if (def.x >= ox && def.x < ox + cfg.CHUNK_SIZE && def.y >= oy && def.y < oy + cfg.CHUNK_SIZE) {
+          enemies.push(RPG.bosses.createBossInstance(def));
+          chunkBosses.push(def);
+        }
+      });
+    }
+
     // 障礙物
     const propCount = 4 + Math.floor(hash2D(cx, cy, seed + 11) * 4);
     for (let i = 0; i < propCount; i++) {
       const px = ox + 45 + hash2D(cx * 31 + i, cy, seed + 21) * (cfg.CHUNK_SIZE - 90);
       const py = oy + 45 + hash2D(cx, cy * 31 + i, seed + 22) * (cfg.CHUNK_SIZE - 90);
       if (getSafeSettlementAt(px, py)) continue;
+      if (chunkBosses.some(b => Math.hypot(px - b.x, py - b.y) < 135)) continue;
       props.push({ x: px, y: py, r: 18 + hash2D(i, cx + cy, seed + 23) * 9 });
     }
 

@@ -27,6 +27,8 @@
       weaponLv: 1, armorLv: 1,
       equipment: { weapon: null, armor: null, accessory: null },
       inventory: [],
+      defeatedBosses: [],
+      totalKills: 0,
       affixCds: { ember_burst: 0, shatter_cd: 0, cryo_aegis: 0, storm_caller: 0, breaker_surge: 0 },
       openedChests: [],
       nodes: { f_core:0,f_a2:0,f_a3:0,f_b2:0,f_b3:0, i_core:0,i_a2:0,i_a3:0,i_b2:0,i_b3:0, l_core:0,l_a2:0,l_a3:0,l_b2:0,l_b3:0 },
