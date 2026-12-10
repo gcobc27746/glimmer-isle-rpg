@@ -19,6 +19,18 @@
     ctx.fillStyle = (flash && !RPG.state.a11y.reducedMotion) ? '#ffffff' : e.color;
     ctx.strokeStyle = e.stroke;
     ctx.lineWidth = e.isElite ? 3 : 2;
+    if (e.role === 'dummy') {
+      // 木樁十字支架與標靶剪影
+      ctx.fillStyle = (flash && !RPG.state.a11y.reducedMotion) ? '#ffffff' : '#78350f';
+      ctx.fillRect(-e.r * 1.1, -6, e.r * 2.2, 8);
+      ctx.fillRect(-4, -e.r * 1.05, 8, e.r * 2.1);
+      ctx.fillStyle = (flash && !RPG.state.a11y.reducedMotion) ? '#ffffff' : '#b45309';
+      ctx.beginPath(); ctx.arc(0, 0, e.r * 0.88, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.font = '16px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🎯', 0, 1);
+      return;
+    }
     ctx.beginPath();
     if (e.role === 'swarm') {
       // 銳利菱形三角剪影
@@ -188,6 +200,33 @@
       if (e.staggerTimer > 0) {
         ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fde047';
         ctx.fillText('💫破防 ' + e.staggerTimer.toFixed(1) + 's', e.x, e.y - e.r - 19);
+      }
+
+      // 傷害測試木樁專屬即時 DPS 看板
+      if (e.isDummy) {
+        const recent = (st.gameTime - e.lastHitTime) <= 5.5 && (e.lastHit > 0 || e.dps5s > 0);
+        const txt = recent
+          ? ('🎯 單擊 ' + e.lastHit + ' ｜ 5s DPS ' + e.dps5s.toFixed(1))
+          : '🎯 傷害測試木樁';
+        ctx.font = 'bold 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        const tw = ctx.measureText(txt).width + 14;
+        const px = e.x - tw / 2, py = e.y - e.r - 32;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.fillRect(px, py, tw, 17);
+        ctx.strokeStyle = recent ? '#fbbf24' : 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px, py, tw, 17);
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = recent ? '#fde047' : '#e2e8f0';
+        ctx.fillText(txt, e.x, py + 8.5);
+        // 若木樁處於破防或異常狀態也顯示架勢條
+        if (e.maxPoise > 0) {
+          const bw = 44, bx = e.x - bw / 2, by = e.y - e.r - 12;
+          ctx.fillStyle = 'rgba(15,23,42,0.88)'; ctx.fillRect(bx, by, bw, 4);
+          ctx.fillStyle = e.superArmorTimer > 0 ? '#e2e8f0' : '#f59e0b';
+          ctx.fillRect(bx + 1, by + 1, (bw - 2) * Math.max(0, e.poise / e.maxPoise), 2);
+        }
+        return;
       }
 
       // 雙層延遲扣血條

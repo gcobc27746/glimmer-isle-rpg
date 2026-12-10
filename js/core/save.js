@@ -13,7 +13,9 @@
           x: p.x, y: p.y, respawnX: p.respawnX, respawnY: p.respawnY, respawnName: p.respawnName,
           level: p.level, exp: p.exp, maxExp: p.maxExp, hp: p.hp, maxHp: p.maxHp,
           atk: p.atk, def: p.def, gold: p.gold, sp: p.sp,
+          baseMaxHp: p.baseMaxHp, baseAtk: p.baseAtk, baseDef: p.baseDef, baseCrit: p.baseCrit, baseSpeed: p.baseSpeed,
           weaponLv: p.weaponLv, armorLv: p.armorLv,
+          equipment: p.equipment, inventory: p.inventory,
           openedChests: p.openedChests, nodes: p.nodes,
           equippedSkills: p.equippedSkills, potions: p.potions, equippedPotions: p.equippedPotions
         }
@@ -30,7 +32,27 @@
       if (data.seed) st.worldSeed = data.seed;
       if (data.a11y) st.a11y = Object.assign({}, st.a11y, data.a11y);
       if (Array.isArray(data.explored)) data.explored.forEach(k => st.exploredChunks.add(k));
-      if (data.player) Object.assign(st.player, data.player);
+      if (data.player) {
+        const dp = data.player;
+        Object.assign(st.player, dp);
+        // 向下相容舊存檔：若缺少基礎屬性或裝備欄欄位則自動遷移
+        if (typeof dp.baseMaxHp !== 'number') st.player.baseMaxHp = dp.maxHp || 100;
+        if (typeof dp.baseAtk !== 'number') st.player.baseAtk = dp.atk || 18;
+        if (typeof dp.baseDef !== 'number') st.player.baseDef = dp.def || 2;
+        if (typeof dp.baseCrit !== 'number') st.player.baseCrit = dp.critChance || 0.18;
+        if (typeof dp.baseSpeed !== 'number') st.player.baseSpeed = dp.speed || 230;
+        if (!dp.equipment || typeof dp.equipment !== 'object') {
+          st.player.equipment = { weapon: null, armor: null, accessory: null };
+        } else {
+          st.player.equipment = {
+            weapon: dp.equipment.weapon || null,
+            armor: dp.equipment.armor || null,
+            accessory: dp.equipment.accessory || null
+          };
+        }
+        if (!Array.isArray(dp.inventory)) st.player.inventory = [];
+        if (RPG.equipment) RPG.equipment.recalcPlayerStats(st.player);
+      }
     } catch (e) {}
   }
 

@@ -38,10 +38,65 @@
     if (st.hitStopTimer !== 0) errs.push('頓幀歸零保護異常');
     st.hitStopTimer = prevHs;
 
+    // 6. 裝備穿脫數值重算驗證（使用獨立測試玩家物件避免干擾真實存檔）
+    const testP = RPG.createDefaultPlayer();
+    const baseAtk0 = testP.atk, baseHp0 = testP.maxHp, baseDef0 = testP.def;
+    const testWpn = { id: 't_w', slot: 'weapon', rarity: 'epic', level: 1, stats: { atk: 12, maxHp: 0, def: 0, crit: 0.05, speed: 0 }, affixes: ['ember_burst', 'storm_caller'] };
+    const testArm = { id: 't_a', slot: 'armor', rarity: 'rare', level: 1, stats: { atk: 0, maxHp: 40, def: 5, crit: 0, speed: 0 }, affixes: ['shatter_cd'] };
+    testP.equipment.weapon = testWpn;
+    testP.equipment.armor = testArm;
+    RPG.equipment.recalcPlayerStats(testP);
+    if (testP.atk !== baseAtk0 + 12 || testP.maxHp !== baseHp0 + 40 || testP.def !== baseDef0 + 5) {
+      errs.push('裝備穿上數值重算異常');
+    }
+    testP.equipment.weapon = null;
+    testP.equipment.armor = null;
+    RPG.equipment.recalcPlayerStats(testP);
+    if (testP.atk !== baseAtk0 || testP.maxHp !== baseHp0 || testP.def !== baseDef0) {
+      errs.push('裝備卸下數值還原異常');
+    }
+
+    // 7. 詞條觸發與防無限遞迴守衛驗證（procDepth 不可 > 1）
+    const origEq = st.player.equipment;
+    const origCds = Object.assign({}, st.player.affixCds);
+    const prevHs7 = st.hitStopTimer, prevTr7 = st.camera.trauma;
+    const prevFloatLen = st.floatingTexts.length, prevPartLen = st.particles.length, prevShockLen = st.shockwaves.length, prevBoltLen = st.bolts.length;
+    st.player.equipment = { weapon: testWpn, armor: testArm, accessory: null };
+    st.player.affixCds = { ember_burst: 0, shatter_cd: 0, cryo_aegis: 0, storm_caller: 0, breaker_surge: 0 };
+    const procDummy = RPG.enemies.createTrainingDummy(99999, 99999, 'selftest_proc_dummy');
+    procDummy.burnTimer = 3.0;
+    procDummy.freezeTimer = 2.0;
+    const procRes1 = RPG.equipment.onHitEnemyAffixes(procDummy, { isProc: false, procDepth: 0, forceProc: true }, true);
+    const procRes2 = RPG.equipment.onHitEnemyAffixes(procDummy, { isProc: true, procDepth: 1, forceProc: true }, true);
+    st.player.equipment = origEq;
+    st.player.affixCds = origCds;
+    st.hitStopTimer = prevHs7;
+    st.camera.trauma = prevTr7;
+    // 清理自檢過程產生的視覺特效
+    st.floatingTexts.length = prevFloatLen;
+    st.particles.length = prevPartLen;
+    st.shockwaves.length = prevShockLen;
+    st.bolts.length = prevBoltLen;
+    if (procRes1.triggered <= 0 || procRes1.maxDepth > 1 || procRes2.triggered !== 0) {
+      errs.push('詞條遞迴守衛異常');
+    }
+
+    // 8. 村莊傷害測試木樁 5 秒滑動平均 DPS 計算驗證
+    const dpsDummy = RPG.enemies.createTrainingDummy(0, 0, 'selftest_dps_dummy');
+    dpsDummy.hitLog = [
+      { t: 4.0, dmg: 999 }, // 已超過 5 秒（now = 10.0），應被剔除
+      { t: 7.0, dmg: 60 },
+      { t: 9.5, dmg: 40 }
+    ];
+    const calcDps = RPG.enemies.updateDummyDps(dpsDummy, 10.0);
+    if (dpsDummy.hitLog.length !== 2 || Math.abs(calcDps - 20.0) > 0.001) {
+      errs.push('木樁DPS計算異常');
+    }
+
     const pill = RPG.$('selftest-pill');
     if (pill) {
       if (errs.length === 0) {
-        pill.textContent = '✅ 系統自檢通過：5 職能小隊 / 架勢破防 / 輸入緩衝 / 渲染正常';
+        pill.textContent = '✅ 系統自檢通過：5 職能 / 裝備詞條防遞迴 / 木樁 DPS / 渲染正常';
         pill.style.display = 'block';
         pill.style.opacity = '1';
         setTimeout(() => { pill.style.opacity = '0'; setTimeout(() => { pill.style.display = 'none'; }, 550); }, 3500);

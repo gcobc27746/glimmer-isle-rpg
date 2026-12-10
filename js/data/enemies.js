@@ -56,4 +56,51 @@
       wanderAng: Math.random() * Math.PI * 2, wanderTimer: 1.5
     };
   };
+
+  // 村莊與城鎮營火旁的「傷害測試木樁（Training Dummy）」
+  RPG.enemies.createTrainingDummy = function (x, y, id) {
+    return {
+      id: id || 'dummy',
+      x, y, homeX: x, homeY: y,
+      role: 'dummy', squadId: null,
+      isDummy: true,
+      r: 20,
+      color: '#92400e',
+      stroke: '#fde68a',
+      badge: '🎯',
+      label: '傷害測試木樁',
+      dangerLv: 1, isElite: false,
+      behavior: 'neutral', style: 'none',
+      defRate: 0, auraR: 0,
+      provoked: false, alive: true, respawnTimer: 0,
+      hp: 999999, maxHp: 999999, displayHp: 999999, hpDelayTimer: 0,
+      poise: 120, maxPoise: 120,
+      staggerTimer: 0, superArmorTimer: 0,
+      telegraph: null, teleDur: 99, atkRange: 0,
+      buffedByLeader: false,
+      atk: 0, speed: 0, gold: 0, exp: 0,
+      atkCd: 99, knockX: 0, knockY: 0, pendingKbX: 0, pendingKbY: 0,
+      scaleX: 1, scaleY: 1, hitFlashFrames: 0, hitShakeTimer: 0,
+      burnTimer: 0, burnTick: 0, slowTimer: 0, freezeTimer: 0, stunTimer: 0,
+      wanderAng: 0, wanderTimer: 99,
+      // DPS 統計視窗（近 5 秒滑動平均）
+      hitLog: [],
+      lastHit: 0,
+      dps5s: 0,
+      lastHitTime: -99
+    };
+  };
+
+  // 更新木樁近 5 秒平均 DPS（亦供開機自檢呼叫）
+  RPG.enemies.updateDummyDps = function (dummy, now) {
+    if (!dummy || !dummy.hitLog) return 0;
+    const cutoff = now - 5.0;
+    while (dummy.hitLog.length > 0 && dummy.hitLog[0].t < cutoff) {
+      dummy.hitLog.shift();
+    }
+    let sum = 0;
+    for (let i = 0; i < dummy.hitLog.length; i++) sum += dummy.hitLog[i].dmg;
+    dummy.dps5s = sum / 5.0;
+    return dummy.dps5s;
+  };
 })(window.RPG = window.RPG || {});

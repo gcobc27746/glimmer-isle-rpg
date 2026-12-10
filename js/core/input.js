@@ -45,6 +45,7 @@
         else if (e.code === 'KeyQ') window.useEquippedPotion(0);
         else if (e.code === 'KeyE') window.useEquippedPotion(1);
         else if (e.code === 'KeyT') window.openSkillModal();
+        else if (e.code === 'KeyB' || e.code === 'KeyI') window.openGearModal();
         else if (e.code === 'KeyM') window.openWorldMap();
         else if (e.code === 'Escape') window.closeAllModals();
       });

@@ -6,7 +6,10 @@
   function closeAllModals() {
     RPG.state.isModalOpen = false;
     RPG.InputBuffer.clear();
-    ['help-modal', 'skill-modal', 'dialog-modal', 'potion-modal', 'map-modal'].forEach(id => RPG.$(id).classList.remove('open'));
+    ['help-modal', 'skill-modal', 'dialog-modal', 'potion-modal', 'map-modal', 'gear-modal'].forEach(id => {
+      const el = RPG.$(id);
+      if (el) el.classList.remove('open');
+    });
   }
 
   function renderSkillModal() {
@@ -60,11 +63,11 @@
       body.textContent = '野外敵人已組成五職能戰術小隊！優先擊破金色光環的「增益隊長」，並利用普攻第3段重擊與技能削空「重甲坦克/精英」的架勢條創造 1.8 秒破防易傷！';
       acts.innerHTML = '<button class="btn-primary" onclick="closeAllModals()">明白，出發！</button>';
     } else if (npc.role === 'smith') {
-      const wCost = 35 * player.weaponLv, aCost = 30 * player.armorLv;
-      body.textContent = '目前武器 Lv.' + player.weaponLv + '（ATK ' + player.atk + '），護甲 Lv.' + player.armorLv + '（DEF ' + player.def + '）。';
-      acts.innerHTML =
-        '<button class="btn-primary" onclick="upgradeGear(\'weapon\',' + wCost + ')">⚔️ 強化武器 (+6 ATK) - ' + wCost + 'G</button>' +
-        '<button class="btn-primary" onclick="upgradeGear(\'armor\',' + aCost + ')">🛡️ 強化護甲 (+2 DEF / +15 HP) - ' + aCost + 'G</button>';
+      RPG.equipment.getShopStock(false);
+      if (!RPG.state.selectedShopGearId && RPG.state.shopGearStock.length > 0) {
+        RPG.state.selectedShopGearId = RPG.state.shopGearStock[0].id;
+      }
+      renderSmithShopSection();
     } else {
       body.textContent = '歡迎光臨藥水鋪！目前金幣：' + player.gold + 'G。';
       Object.keys(POTIONS).forEach(k => {
@@ -165,17 +168,57 @@
     RPG.save.saveGame();
   };
 
+  function renderSmithShopSection() {
+    const $ = RPG.$;
+    const st = RPG.state;
+    const player = st.player;
+    const RARITIES = RPG.data.RARITIES;
+    const SLOTS = RPG.data.EQUIP_SLOTS;
+    const wCost = 35 * player.weaponLv, aCost = 30 * player.armorLv;
+
+    $('dialog-body').textContent = '目前基礎強化：武器 Lv.' + player.weaponLv + '（總 ATK ' + player.atk + '）、護甲 Lv.' + player.armorLv + '（總 DEF ' + player.def + '）｜持有金幣：' + player.gold + 'G';
+
+    const stock = RPG.equipment.getShopStock(false);
+    const listHtml = stock.length === 0
+      ? '<div style="font-size:11px;color:#64748b;text-align:center;padding:6px;">今日鍛造裝備已售罄，可點擊刷新貨架。</div>'
+      : stock.map(it => {
+          const r = RARITIES[it.rarity] || RARITIES.common;
+          const sel = it.id === st.selectedShopGearId ? ' selected' : '';
+          const tags = it.affixes.map(a => '<span style="color:' + RPG.data.AFFIXES[a].color + ';">' + RPG.data.AFFIXES[a].tag + '</span>').join(' ');
+          return '<div class="inv-item' + sel + '" style="border-color:' + r.color + '88;" onclick="selectShopGear(\'' + it.id + '\')">' +
+            '<div><b style="color:' + r.color + ';">' + it.ico + ' ' + it.name + '</b> <span style="font-size:9.5px;color:#94a3b8;">[' + r.name + ' ' + SLOTS[it.slot].name + ']</span>' +
+            '<div style="font-size:9.5px;margin-top:2px;">' + (tags || '<span style="color:#64748b;">基礎裝備</span>') + '</div></div>' +
+            '<div style="font-size:10.5px;color:#fde047;font-weight:900;white-space:nowrap;">' + it.buyPrice + 'G</div></div>';
+        }).join('');
+
+    const selItem = stock.find(it => it.id === st.selectedShopGearId);
+    const cmpHtml = selItem ? RPG.ui.buildCompareHtml(player.equipment[selItem.slot], selItem, 'shop') : '';
+
+    $('dialog-actions').innerHTML =
+      '<div style="display:flex;gap:6px;">' +
+        '<button class="btn-secondary" style="flex:1;" onclick="upgradeGear(\'weapon\',' + wCost + ')">⚔️ 鍛造武器 (+6) ' + wCost + 'G</button>' +
+        '<button class="btn-secondary" style="flex:1;" onclick="upgradeGear(\'armor\',' + aCost + ')">🛡️ 鍛造護甲 (+2/+15) ' + aCost + 'G</button>' +
+      '</div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#94a3b8;margin-top:4px;">' +
+        '<span>🛍️ 鐵匠詞條裝備貨架（點擊比對屬性）</span>' +
+        '<button class="slot-chip" style="flex:none;padding:3px 8px;" onclick="refreshShopGear()">🔄 刷新 (15G)</button>' +
+      '</div>' +
+      '<div style="display:flex;flex-direction:column;gap:5px;">' + listHtml + '</div>' +
+      cmpHtml;
+  }
+
   window.upgradeGear = function (type, cost) {
     const player = RPG.state.player;
     if (player.gold < cost) { RPG.vfx.showToast('金幣不足！', '#fca5a5'); return; }
     player.gold -= cost;
-    if (type === 'weapon') { player.weaponLv++; player.atk += 6; }
-    else { player.armorLv++; player.def += 2; player.maxHp += 15; player.hp += 15; }
+    if (type === 'weapon') { player.weaponLv++; player.baseAtk += 6; }
+    else { player.armorLv++; player.baseDef += 2; player.baseMaxHp += 15; }
+    RPG.equipment.recalcPlayerStats(player);
     RPG.SoundFX.play('coin');
     RPG.vfx.showToast('⚒️ 裝備強化成功！', '#fde047');
     RPG.ui.updateHUD();
     RPG.save.saveGame();
-    closeAllModals();
+    renderSmithShopSection();
   };
 
   window.buyPotion = function (key) {
@@ -233,4 +276,5 @@
   RPG.ui.closeAllModals = closeAllModals;
   RPG.ui.renderSkillModal = renderSkillModal;
   RPG.ui.openNpcDialog = openNpcDialog;
+  RPG.ui.renderSmithShopSection = renderSmithShopSection;
 })(window.RPG = window.RPG || {});

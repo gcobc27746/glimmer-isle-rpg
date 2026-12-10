@@ -41,6 +41,7 @@
         <canvas id="minimapCanvas" width="160" height="160"></canvas>
       </div>
       <div class="mini-btns">
+        <button class="icon-btn" onclick="openGearModal()" title="裝備與背包 (B/I)">🎒<span id="gear-dot" class="sp-dot"></span></button>
         <button class="icon-btn" onclick="openSkillModal()" title="技能樹 (T)">✨<span id="sp-dot" class="sp-dot">2</span></button>
         <button class="icon-btn" onclick="toggleMinimap()" title="折疊小地圖">🗺️</button>
         <button class="icon-btn" onclick="openHelpModal()" title="指南與存檔設定">📖</button>
@@ -115,7 +116,8 @@
         <div><b>⚠️ 前搖預警與閃避：</b>敵人出招前有紅圈扇形/圓形或紅線聚能預警，抓準時機按 <b>💨閃避（Shift）</b> 可獲得 0.22s 無敵幀！</div>
         <div><b>🛡️ 架勢條與破防硬直：</b>重擊（普攻第3段）與主動技能可大幅削減<b>坦克/精英/Boss</b>的金色架勢條；歸零觸發 <b>1.8s 破防硬直（+40% 易傷）</b>，結束後補滿架勢並啟動 2.2s 銀白霸體保護。</div>
         <div><b>👥 五大敵人職能：</b>🛡️雜兵、⚡高速群聚、🏰重甲坦克、🎯遠程狙擊、👑增益隊長（金色光環提供護盾與加速，優先擊破！）。</div>
-        <div><b>⌨️ 快捷鍵：</b>WASD 移動｜Space/J 連擊與對話｜Shift 閃避｜1/2/3 技能｜Q/E 藥水｜T 技能樹｜M 世界全圖。</div>
+        <div><b>🎒 裝備詞條與流派連攜：</b>擊敗精英怪、開寶箱或向鐵匠購買精良以上裝備，附帶與火／冰／雷聯動的特殊詞條；可在村莊營火旁的<b>🎯傷害測試木樁</b>即時測試單擊傷害與近 5 秒 DPS！</div>
+        <div><b>⌨️ 快捷鍵：</b>WASD 移動｜Space/J 連擊與對話｜Shift 閃避｜1/2/3 技能｜Q/E 藥水｜B/I 裝備背包｜T 技能樹｜M 世界全圖。</div>
       </div>
       <div style="display:flex;flex-direction:column;gap:5px;">
         <div style="font-size:11px;color:#94a3b8;">存檔備份（匯出/匯入 JSON 字串）：</div>
@@ -194,11 +196,31 @@
     </div>
   </div>
 
+  <!-- 6. 裝備欄、背包與並排比對彈窗 -->
+  <div id="gear-modal" class="modal">
+    <div class="modal-card glass">
+      <div class="modal-head">
+        <div class="modal-title">🎒 裝備與流派詞條</div>
+        <button class="close-btn" onclick="closeAllModals()">✕</button>
+      </div>
+      <div id="gear-summary" style="font-size:11px;color:#cbd5e1;background:rgba(255,255,255,0.05);padding:6px 8px;border-radius:8px;text-align:center;"></div>
+      <div id="equip-slots-row" class="equip-slots-row"></div>
+      <div id="gear-compare-area"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#94a3b8;">
+        <span>📦 背包清單</span>
+        <span id="inv-count">0 / 24</span>
+      </div>
+      <div id="gear-inv-list" class="inv-list"></div>
+      <button class="btn-primary" onclick="closeAllModals()">完成</button>
+    </div>
+  </div>
+
   <!-- 模組化腳本（使用經典 script 載入順序，支援雙擊 index.html 以 file:// 直接執行） -->
   <script src="js/config.js"></script>
   <script src="js/data/potions.js"></script>
   <script src="js/data/skills.js"></script>
   <script src="js/data/enemies.js"></script>
+  <script src="js/data/equipment.js"></script>
   <script src="js/core/state.js"></script>
   <script src="js/core/noise.js"></script>
   <script src="js/core/audio.js"></script>
@@ -206,10 +228,12 @@
   <script src="js/core/save.js"></script>
   <script src="js/world/world.js"></script>
   <script src="js/systems/vfx.js"></script>
+  <script src="js/systems/equipment.js"></script>
   <script src="js/systems/combat.js"></script>
   <script src="js/systems/update.js"></script>
   <script src="js/systems/render.js"></script>
   <script src="js/ui/hud.js"></script>
+  <script src="js/ui/gearModal.js"></script>
   <script src="js/ui/modals.js"></script>
   <script src="js/main.js"></script>
 </body>

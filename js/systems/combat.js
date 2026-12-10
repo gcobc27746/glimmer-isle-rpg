@@ -17,29 +17,51 @@
     const SoundFX = RPG.SoundFX;
     const o = opts || {};
 
-    if (e.behavior === 'neutral' && !e.provoked) {
-      e.provoked = true;
-      provokeSquad(e.squadId);
-      vfx.spawnFloat(e.x, e.y - e.r - 24, '💢 小隊警戒!', '#fb7185');
-    } else {
-      provokeSquad(e.squadId);
+    if (!e.isDummy) {
+      if (e.behavior === 'neutral' && !e.provoked) {
+        e.provoked = true;
+        provokeSquad(e.squadId);
+        vfx.spawnFloat(e.x, e.y - e.r - 24, '💢 小隊警戒!', '#fb7185');
+      } else {
+        provokeSquad(e.squadId);
+      }
     }
 
     // 減傷計算（坦克固有防禦 + 隊長光環 30% 護盾減傷）
     let dmgReduction = e.defRate || 0;
     if (e.buffedByLeader) dmgReduction = Math.min(0.65, dmgReduction + 0.30);
 
-    // 破防硬直期間承受傷害獨立乘算 +40%（1.4x）
-    const staggerMult = e.staggerTimer > 0 ? 1.40 : 1.0;
-    const isCrit = o.canCrit !== false && Math.random() < player.critChance;
+    // 裝備詞條乘區：元素共鳴（2種異常或破防）與破防處決（Stagger）
+    const activeAffixes = RPG.equipment ? RPG.equipment.getActiveAffixes() : new Set();
+    let statusCount = 0;
+    if (e.burnTimer > 0) statusCount++;
+    if (e.slowTimer > 0) statusCount++;
+    if (e.freezeTimer > 0) statusCount++;
+    if (e.stunTimer > 0) statusCount++;
+    const hasFusion = activeAffixes.has('elemental_fusion') && (statusCount >= 2 || e.staggerTimer > 0);
+    const fusionMult = hasFusion ? 1.28 : 1.0;
+    const bonusCrit = hasFusion ? 0.15 : 0;
+
+    // 破防硬直期間承受傷害獨立乘算 +40%（1.4x），若有破防處決詞條額外 +35%
+    const staggerMult = e.staggerTimer > 0 ? (activeAffixes.has('breaker_surge') ? 1.40 * 1.35 : 1.40) : 1.0;
+    const isCrit = o.canCrit !== false && (o.forceCrit || Math.random() < (player.critChance + bonusCrit));
     const furyMult = player.buffs.fury > 0 ? 1.45 : 1.0;
-    const dmg = Math.max(1, Math.floor(rawDmg * furyMult * (1 - dmgReduction) * staggerMult * (isCrit ? 1.65 : 1)));
+    const dmg = Math.max(1, Math.floor(rawDmg * furyMult * fusionMult * (1 - dmgReduction) * staggerMult * (isCrit ? 1.65 : 1)));
 
     e.hp -= dmg;
     e.hitFlashFrames = 3;
     e.hitShakeTimer = 0.14;
     e.hpDelayTimer = 0.30;
     vfx.applySquashStretch(e, 1.32);
+
+    // 傷害測試木樁記錄單擊傷害與近 5 秒滑動 DPS
+    if (e.isDummy) {
+      e.lastHit = dmg;
+      e.lastHitTime = st.gameTime;
+      e.hitLog.push({ t: st.gameTime, dmg });
+      RPG.enemies.updateDummyDps(e, st.gameTime);
+      if (e.hp < 500000) { e.hp = e.maxHp; e.displayHp = e.maxHp; }
+    }
 
     // 架勢條削韌處理（霸體保護 superArmorTimer > 0 時免疫削韌與擊退）
     const poiseDmg = o.poiseDmg || 0;
@@ -57,7 +79,7 @@
       }
     }
 
-    if (!immuneKb && (o.kbX || o.kbY)) {
+    if (!immuneKb && !e.isDummy && (o.kbX || o.kbY)) {
       const s = (e.isElite || e.role === 'tank') ? 0.45 : 1.0;
       if (st.hitStopTimer > 0 || o.isHeavy || isCrit) {
         e.pendingKbX += (o.kbX || 0) * s;
@@ -79,11 +101,24 @@
     const tag = (e.staggerTimer > 0 ? '💥' : '') + (isCrit ? '★' : '') + (o.prefix || '');
     vfx.spawnFloat(e.x, e.y - e.r - 8, tag + '-' + dmg, e.staggerTimer > 0 ? '#fbbf24' : (isCrit ? '#fde047' : (color || '#fef08a')), { isCrit: isCrit || e.staggerTimer > 0 });
 
-    if (e.hp <= 0) {
+    // 觸發裝備元素連攜詞條（具 procDepth === 0 防無限遞迴守衛）
+    if (RPG.equipment && !o.isProc && (o.procDepth || 0) === 0 && !o.isDot) {
+      RPG.equipment.onHitEnemyAffixes(e, o, isCrit);
+    }
+
+    if (!e.isDummy && e.hp <= 0) {
       e.alive = false; e.provoked = false; e.telegraph = null; e.respawnTimer = e.isElite ? 35 : 22;
       player.gold += e.gold;
       SoundFX.play('coin');
-      if (e.isElite) { vfx.addTrauma(0.75); player.sp += 1; vfx.showToast('🏆 擊敗精英敵人！獲得 +1 SP', '#fde047'); }
+      if (e.isElite) {
+        vfx.addTrauma(0.75); player.sp += 1;
+        vfx.showToast('🏆 擊敗精英敵人！獲得 +1 SP', '#fde047');
+        if (RPG.equipment) {
+          RPG.equipment.addItemToInventory(RPG.equipment.generateItem({ source: 'elite', level: Math.max(player.level, e.dangerLv) }));
+        }
+      } else if (RPG.equipment && Math.random() < 0.14) {
+        RPG.equipment.addItemToInventory(RPG.equipment.generateItem({ source: 'mob', level: Math.max(player.level, e.dangerLv) }));
+      }
       vfx.spawnParticles(e.x, e.y, '#fbbf24', e.isElite ? 20 : 10);
       vfx.spawnFloat(e.x, e.y - 24, '+' + e.gold + 'G', '#fbbf24');
       gainExp(e.exp);
@@ -114,6 +149,7 @@
       vfx.spawnFloat(player.x, player.y - 22, '-' + dmg, '#fb7185');
     }
     player.invulnTimer = 0.65;
+    if (RPG.equipment) RPG.equipment.tryTriggerCryoAegis();
     vfx.addTrauma(0.42);
     RPG.SoundFX.play('hurt');
     if (player.hp <= 0) {
@@ -132,8 +168,12 @@
       player.exp -= player.maxExp;
       player.level++;
       player.maxExp = Math.floor(player.maxExp * 1.35);
-      player.maxHp += 18; player.hp = player.maxHp;
-      player.atk += 4; player.def += 1; player.sp += 1;
+      player.baseMaxHp += 18;
+      player.baseAtk += 4;
+      player.baseDef += 1;
+      if (RPG.equipment) RPG.equipment.recalcPlayerStats(player);
+      player.hp = player.maxHp;
+      player.sp += 1;
       RPG.SoundFX.play('levelup');
       RPG.vfx.spawnParticles(player.x, player.y, '#fde047', 18);
       RPG.vfx.showToast('🎉 升級至 Lv.' + player.level + '！獲得 +1 SP', '#fde047');
@@ -169,6 +209,7 @@
     player.dodgeVy = (player.dirY / len) * 520;
     RPG.vfx.applySquashStretch(player, 0.72);
     RPG.SoundFX.play('dodge');
+    if (RPG.equipment) RPG.equipment.tryTriggerCryoAegis();
   }
 
   function executeMainAction() {
@@ -185,6 +226,10 @@
         RPG.SoundFX.play('coin');
         vfx.spawnParticles(near.obj.x, near.obj.y, '#a855f7', 18);
         vfx.showToast('🎁 開啟寶箱！獲得 ' + gold + 'G 與 +1 SP', '#e9d5ff');
+        if (RPG.equipment) {
+          const chestLv = Math.max(player.level, Math.floor(Math.hypot(near.obj.x, near.obj.y) / 650) + 1);
+          RPG.equipment.addItemToInventory(RPG.equipment.generateItem({ source: 'chest', level: chestLv }));
+        }
         RPG.ui.updateHUD();
         RPG.save.saveGame();
         return;
@@ -213,6 +258,7 @@
         const nx = d > 0 ? dx / d : 0, ny = d > 0 ? dy / d : 0;
         vfx.spawnParticles(e.x, e.y, e.color, isHeavy3 ? 10 : 6);
         damageEnemy(e, player.atk * dmgMult, isHeavy3 ? '#fb923c' : '#fef08a', {
+          isBasicAttack: true,
           isHeavy: isHeavy3,
           poiseDmg,
           prefix: isHeavy3 ? '重擊 ' : '',
@@ -234,6 +280,9 @@
     if (!sk || player.cds[sk] > 0 || player.hitstunTimer > 0) return;
     const meta = RPG.skills.getSkillMeta(sk);
     player.cds[sk] = meta.cd;
+    if (RPG.equipment && RPG.equipment.hasAffix('volt_overdrive')) {
+      player.buffs.voltOverdrive = 4.0;
+    }
     const n = player.nodes;
     const enemies = [];
     RPG.world.getActiveChunks(2).forEach(ch => ch.enemies.forEach(e => { if (e.alive) enemies.push(e); }));

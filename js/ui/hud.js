@@ -24,6 +24,13 @@
     dot.textContent = player.sp;
     dot.classList.toggle('show', player.sp > 0);
 
+    const gDot = $('gear-dot');
+    if (gDot) {
+      const unseen = RPG.state.unseenGearCount || 0;
+      gDot.textContent = unseen;
+      gDot.classList.toggle('show', unseen > 0);
+    }
+
     for (let i = 0; i < 2; i++) {
       const pk = player.equippedPotions[i];
       $('pot-ico-' + i).textContent = POTIONS[pk] ? POTIONS[pk].ico : '🧪';

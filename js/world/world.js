@@ -74,6 +74,10 @@
         { id: ms.key + '_smith', x: ms.x + 58, y: ms.y - 30, r: 17, emoji: '⚒️', name: '鍛造鐵匠', role: 'smith' },
         { id: ms.key + '_shop',  x: ms.x + 55, y: ms.y + 45, r: 17, emoji: '🧪', name: '藥水商人', role: 'shop' }
       );
+      // 初始微光村與大型城鎮營火旁放置傷害測試木樁
+      if (ms.key === '0,0' || ms.type === 'town') {
+        enemies.push(RPG.enemies.createTrainingDummy(ms.x - 68, ms.y + 42, ms.key + '_dummy'));
+      }
     }
 
     // 障礙物

@@ -36,6 +36,9 @@
     if (player.shieldTimer > 0) { player.shieldTimer -= dt; if (player.shieldTimer <= 0) player.shield = 0; }
     Object.keys(player.buffs).forEach(k => { if (player.buffs[k] > 0) player.buffs[k] = Math.max(0, player.buffs[k] - dt); });
     Object.keys(player.cds).forEach(k => { if (player.cds[k] > 0) player.cds[k] = Math.max(0, player.cds[k] - dt); });
+    if (player.affixCds) {
+      Object.keys(player.affixCds).forEach(k => { if (player.affixCds[k] > 0) player.affixCds[k] = Math.max(0, player.affixCds[k] - dt); });
+    }
 
     // 消費輸入緩衝（當動作可銜接且無受擊硬直時無縫釋放）
     if (player.hitstunTimer <= 0 && player.dodgeTimer <= 0) {
@@ -223,8 +226,16 @@
         return;
       }
 
-      if (e.freezeTimer > 0) { e.freezeTimer -= dt; return; }
-      if (e.stunTimer > 0) { e.stunTimer -= dt; return; }
+      if (e.freezeTimer > 0) { e.freezeTimer -= dt; if (!e.isDummy) return; }
+      if (e.stunTimer > 0) { e.stunTimer -= dt; if (!e.isDummy) return; }
+
+      // 傷害測試木樁：固定原地、不攻擊，持續刷新近 5 秒平均 DPS
+      if (e.isDummy) {
+        e.x = e.homeX; e.y = e.homeY;
+        e.knockX = 0; e.knockY = 0;
+        RPG.enemies.updateDummyDps(e, st.gameTime);
+        return;
+      }
 
       if (Math.hypot(e.knockX, e.knockY) > 5) {
         e.x += e.knockX * dt; e.y += e.knockY * dt;
