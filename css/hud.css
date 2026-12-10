@@ -1,4 +1,4 @@
-/* 頂部 HUD（左側預留 72px 避開系統關閉鈕 ✕） */
+/* 頂部 HUD（貼齊左上角，保留安全區邊距） */
 #hud-top {
   position: fixed;
   top: 0;
@@ -8,7 +8,7 @@
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  padding: calc(env(safe-area-inset-top, 0px) + 8px) calc(env(safe-area-inset-right, 0px) + 10px) 0 calc(env(safe-area-inset-left, 0px) + 72px);
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) calc(env(safe-area-inset-right, 0px) + 10px) 0 calc(env(safe-area-inset-left, 0px) + 10px);
   pointer-events: none;
   gap: 8px;
 }
@@ -447,7 +447,7 @@
 
 /* 橫式螢幕緊湊 HUD 與縮小按鍵（保留攻擊力／金幣等迷你數值列） */
 @media (orientation: landscape) and (max-height: 520px) {
-  #hud-top { padding-left: calc(env(safe-area-inset-left, 0px) + 74px); }
+  #hud-top { padding-left: calc(env(safe-area-inset-left, 0px) + 10px); }
   #left-hud-col { flex-direction: row; align-items: flex-start; max-width: 66vw; gap: 6px; }
   #status-card { padding: 4px 7px; min-width: 175px; max-width: 220px; }
   .stats-mini { display: flex; font-size: 9.5px; gap: 3px; margin-top: 2px; }
