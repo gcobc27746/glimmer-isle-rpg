@@ -177,9 +177,9 @@
   resize: none;
 }
 
-/* 裝備欄、角色屬性、圖示化背包與詳情面板 */
+/* 裝備欄、角色屬性、圖示化背包與獨立詳情彈窗 */
 .gear-modal-card {
-  max-width: 470px;
+  max-width: 640px;
   gap: 10px;
 }
 
@@ -191,9 +191,16 @@
   margin-bottom: 5px;
 }
 
-.gear-top-panel {
+.gear-main-layout {
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
+  grid-template-columns: 230px 1fr;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.gear-left-col {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 
@@ -206,6 +213,12 @@
   padding: 9px;
 }
 
+.gear-bag-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 215px;
+}
+
 .equip-tiles-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -215,7 +228,7 @@
 .gear-tile {
   position: relative;
   aspect-ratio: 1 / 1;
-  min-height: 52px;
+  min-height: 50px;
   border-radius: 11px;
   background: rgba(30, 41, 59, 0.88);
   border: 1.5px solid rgba(148, 163, 184, 0.28);
@@ -241,13 +254,13 @@
 }
 
 .gear-tile .tile-ico {
-  font-size: 22px;
+  font-size: 21px;
   line-height: 1;
 }
 
 .gear-tile.empty .tile-ico {
   opacity: 0.28;
-  font-size: 19px;
+  font-size: 18px;
 }
 
 .gear-tile .tile-slot-lbl {
@@ -278,22 +291,22 @@
 .stats-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 5px 8px;
+  gap: 5px 6px;
 }
 
 .stat-line {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 10.5px;
   background: rgba(30, 41, 59, 0.65);
   padding: 4px 6px;
   border-radius: 7px;
 }
 
-.stat-line .s-lbl { color: #94a3b8; font-size: 10px; }
+.stat-line .s-lbl { color: #94a3b8; font-size: 9.5px; }
 .stat-line .s-val { color: #f8fafc; font-weight: 800; }
-.stat-line .s-bonus { color: #4ade80; font-size: 9.5px; font-weight: 800; margin-left: 2px; }
+.stat-line .s-bonus { color: #4ade80; font-size: 9px; font-weight: 800; margin-left: 2px; }
 
 .bag-header {
   display: flex;
@@ -307,21 +320,22 @@
 
 .bag-tabs {
   display: flex;
-  gap: 5px;
+  gap: 4px;
   margin-bottom: 8px;
 }
 
 .bag-tab {
   flex: 1;
-  padding: 5px 4px;
+  padding: 5px 3px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(30, 41, 59, 0.72);
   color: #94a3b8;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 800;
   cursor: pointer;
   text-align: center;
+  white-space: nowrap;
 }
 
 .bag-tab.active {
@@ -332,11 +346,12 @@
 
 .inv-icon-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(50px, 1fr));
   gap: 6px;
-  max-height: 145px;
+  max-height: 225px;
   overflow-y: auto;
   padding: 2px;
+  align-content: start;
 }
 
 .inv-empty-msg {
@@ -344,21 +359,18 @@
   font-size: 11px;
   color: #64748b;
   text-align: center;
-  padding: 16px 6px;
+  padding: 28px 8px;
 }
 
-.gear-detail-panel {
-  display: none;
-  background: rgba(15, 23, 42, 0.88);
-  border: 1px solid rgba(125, 211, 252, 0.35);
-  border-radius: 12px;
-  padding: 9px;
-  flex-direction: column;
-  gap: 7px;
+/* 第二層裝備詳情與比對彈窗 */
+.modal-top {
+  z-index: 75;
+  background: rgba(2, 6, 23, 0.62);
 }
 
-.gear-detail-panel.show {
-  display: flex;
+.gear-detail-card {
+  max-width: 440px;
+  border-color: rgba(125, 211, 252, 0.45);
 }
 
 .detail-header {
@@ -369,10 +381,11 @@
 }
 
 .detail-title {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 900;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 5px;
 }
 
@@ -469,15 +482,19 @@
   min-width: 90px;
 }
 
-@media (max-width: 420px) {
-  .gear-top-panel { grid-template-columns: 1fr; }
-  .inv-icon-grid { grid-template-columns: repeat(5, 1fr); }
+@media (max-width: 560px) {
+  .gear-main-layout { grid-template-columns: 1fr; }
+  .gear-bag-panel { min-height: 150px; }
 }
 
 /* 手機橫式螢幕彈窗緊湊化：標題列常駐置頂不消失、世界全圖免捲動即可看到縮放鈕 */
 @media (orientation: landscape) and (max-height: 520px) {
   .modal { padding: 8px; }
   .modal-card { max-height: 92vh; padding: 10px 12px; gap: 7px; }
+  .gear-modal-card { max-width: 94vw; }
+  .gear-main-layout { grid-template-columns: 215px 1fr; gap: 8px; }
+  .gear-bag-panel { min-height: 185px; }
+  .inv-icon-grid { max-height: 150px; }
   .modal-head {
     position: sticky;
     top: -10px;

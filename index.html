@@ -196,39 +196,43 @@
     </div>
   </div>
 
-  <!-- 6. 裝備欄、角色屬性與背包彈窗 -->
-  <div id="gear-modal" class="modal">
+  <!-- 6. 裝備欄、角色屬性與背包彈窗（左：上已裝備+下狀態｜右：背包網格） -->
+  <div id="gear-modal" class="modal" onclick="if(event.target===this) closeAllModals()">
     <div class="modal-card glass gear-modal-card">
       <div class="modal-head">
         <div class="modal-title">🎒 角色裝備與背包</div>
         <button class="close-btn" onclick="closeAllModals()">✕</button>
       </div>
 
-      <!-- 上半部：左「已裝備」 + 右「角色總數值」 -->
-      <div class="gear-top-panel">
-        <div class="gear-equipped-col">
-          <div class="section-label">已裝備</div>
-          <div id="equip-slots-row" class="equip-tiles-row"></div>
+      <div class="gear-main-layout">
+        <!-- 左欄：上方已裝備（橫排3格） + 下方角色狀態 -->
+        <div class="gear-left-col">
+          <div class="gear-equipped-col">
+            <div class="section-label">已裝備</div>
+            <div id="equip-slots-row" class="equip-tiles-row"></div>
+          </div>
+          <div class="gear-stats-col">
+            <div class="section-label">角色狀態</div>
+            <div id="gear-stats-list" class="stats-grid"></div>
+          </div>
         </div>
-        <div class="gear-stats-col">
-          <div class="section-label">角色狀態</div>
-          <div id="gear-stats-list" class="stats-grid"></div>
+
+        <!-- 右欄：背包分類與純圖示格子 -->
+        <div class="gear-bag-panel">
+          <div class="bag-header">
+            <span class="section-label">背包</span>
+            <span id="inv-count" class="bag-count">0 / 24</span>
+          </div>
+          <div id="bag-filter-tabs" class="bag-tabs"></div>
+          <div id="gear-inv-grid" class="inv-icon-grid"></div>
         </div>
       </div>
-
-      <!-- 中間：背包區（含分類頁籤 + 純圖示格子網格） -->
-      <div class="gear-bag-panel">
-        <div class="bag-header">
-          <span class="section-label">背包</span>
-          <span id="inv-count" class="bag-count">0 / 24</span>
-        </div>
-        <div id="bag-filter-tabs" class="bag-tabs"></div>
-        <div id="gear-inv-grid" class="inv-icon-grid"></div>
-      </div>
-
-      <!-- 底部：點擊裝備後才展開的數值／詞條詳情與操作面板 -->
-      <div id="gear-detail-panel" class="gear-detail-panel"></div>
     </div>
+  </div>
+
+  <!-- 7. 裝備詳情與數值比對獨立彈窗（點擊外部遮罩即可關閉） -->
+  <div id="gear-detail-modal" class="modal modal-top" onclick="if(event.target===this) closeGearDetailModal()">
+    <div id="gear-detail-card" class="modal-card glass gear-detail-card"></div>
   </div>
 
   <!-- 模組化腳本（使用經典 script 載入順序，支援雙擊 index.html 以 file:// 直接執行） -->

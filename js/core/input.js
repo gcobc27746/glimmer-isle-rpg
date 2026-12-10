@@ -47,7 +47,11 @@
         else if (e.code === 'KeyT') window.openSkillModal();
         else if (e.code === 'KeyB' || e.code === 'KeyI') window.openGearModal();
         else if (e.code === 'KeyM') window.openWorldMap();
-        else if (e.code === 'Escape') window.closeAllModals();
+        else if (e.code === 'Escape') {
+          const dm = RPG.$('gear-detail-modal');
+          if (dm && dm.classList.contains('open')) window.closeGearDetailModal();
+          else window.closeAllModals();
+        }
       });
 
       window.addEventListener('keyup', (e) => { st.keys[e.code] = false; });
