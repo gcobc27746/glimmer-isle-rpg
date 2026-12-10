@@ -7,6 +7,7 @@
     RPG.state.isModalOpen = false;
     RPG.state.selectedGearRef = null;
     RPG.InputBuffer.clear();
+    if (RPG.input && RPG.input.resetJoy) RPG.input.resetJoy();
     ['help-modal', 'skill-modal', 'dialog-modal', 'potion-modal', 'map-modal', 'gear-modal', 'gear-detail-modal'].forEach(id => {
       const el = RPG.$(id);
       if (el) el.classList.remove('open');

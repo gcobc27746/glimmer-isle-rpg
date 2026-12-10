@@ -56,52 +56,92 @@
 
       window.addEventListener('keyup', (e) => { st.keys[e.code] = false; });
 
+      const joyArea = $('joy-area');
       const joyZone = $('joy-zone');
       const joyKnob = $('joy-knob');
+      let joyOriginX = 0, joyOriginY = 0, mouseJoyActive = false;
 
-      function updateJoy(cx, cy) {
-        const rect = joyZone.getBoundingClientRect();
-        const ox = cx - (rect.left + rect.width / 2), oy = cy - (rect.top + rect.height / 2);
-        const maxR = rect.width * 0.36, d = Math.hypot(ox, oy);
+      function startJoy(cx, cy) {
+        if (st.isModalOpen) return;
+        joyOriginX = cx;
+        joyOriginY = cy;
+        joyZone.style.left = cx + 'px';
+        joyZone.style.top = cy + 'px';
+        joyZone.classList.add('active');
+        joyKnob.style.transform = 'translate(-50%, -50%)';
+        st.joy.active = true;
+        st.joy.dx = 0;
+        st.joy.dy = 0;
+      }
+
+      function moveJoy(cx, cy) {
+        const ox = cx - joyOriginX, oy = cy - joyOriginY;
+        const maxR = (joyZone.offsetWidth || 100) * 0.42;
+        const d = Math.hypot(ox, oy);
         const clamped = Math.min(maxR, d), ang = Math.atan2(oy, ox);
         const kx = Math.cos(ang) * clamped, ky = Math.sin(ang) * clamped;
         joyKnob.style.transform = 'translate(calc(-50% + ' + kx + 'px), calc(-50% + ' + ky + 'px))';
-        st.joy.dx = kx / maxR;
-        st.joy.dy = ky / maxR;
+        st.joy.dx = maxR > 0 ? kx / maxR : 0;
+        st.joy.dy = maxR > 0 ? ky / maxR : 0;
       }
 
-      joyZone.addEventListener('touchstart', (e) => {
+      function resetJoy() {
+        st.joy.active = false;
+        st.joy.id = null;
+        st.joy.dx = 0;
+        st.joy.dy = 0;
+        mouseJoyActive = false;
+        joyZone.classList.remove('active');
+        joyKnob.style.transform = 'translate(-50%, -50%)';
+      }
+
+      // 觸控（支援多點觸控：左手任意處拖曳移動，右手同時攻擊／閃避／放技能）
+      joyArea.addEventListener('touchstart', (e) => {
+        if (st.isModalOpen) return;
         e.preventDefault();
         RPG.SoundFX.init();
+        if (st.joy.id !== null) return;
         const t = e.changedTouches[0];
-        st.joy.active = true;
         st.joy.id = t.identifier;
-        updateJoy(t.clientX, t.clientY);
+        startJoy(t.clientX, t.clientY);
       }, { passive: false });
 
-      joyZone.addEventListener('touchmove', (e) => {
+      joyArea.addEventListener('touchmove', (e) => {
+        if (st.joy.id === null) return;
         e.preventDefault();
         for (let i = 0; i < e.changedTouches.length; i++) {
           if (e.changedTouches[i].identifier === st.joy.id) {
-            updateJoy(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
+            moveJoy(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
           }
         }
       }, { passive: false });
 
-      const endJoy = (e) => {
+      const endTouchJoy = (e) => {
         for (let i = 0; i < e.changedTouches.length; i++) {
           if (e.changedTouches[i].identifier === st.joy.id) {
-            st.joy.active = false;
-            st.joy.id = null;
-            st.joy.dx = 0;
-            st.joy.dy = 0;
-            joyKnob.style.transform = 'translate(-50%, -50%)';
+            resetJoy();
           }
         }
       };
+      joyArea.addEventListener('touchend', endTouchJoy);
+      joyArea.addEventListener('touchcancel', endTouchJoy);
 
-      joyZone.addEventListener('touchend', endJoy);
-      joyZone.addEventListener('touchcancel', endJoy);
+      // 滑鼠支援（電腦端在左半畫面按住拖曳也能測試動態搖桿）
+      joyArea.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || st.isModalOpen) return;
+        RPG.SoundFX.init();
+        mouseJoyActive = true;
+        startJoy(e.clientX, e.clientY);
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!mouseJoyActive) return;
+        moveJoy(e.clientX, e.clientY);
+      });
+      window.addEventListener('mouseup', () => {
+        if (mouseJoyActive) resetJoy();
+      });
+
+      RPG.input.resetJoy = resetJoy;
     }
   };
 })(window.RPG = window.RPG || {});

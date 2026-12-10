@@ -243,21 +243,42 @@
   z-index: 20;
   padding: 0 calc(env(safe-area-inset-right, 0px) + 10px) calc(env(safe-area-inset-bottom, 0px) + 10px) calc(env(safe-area-inset-left, 0px) + 10px);
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: flex-end;
   pointer-events: none;
 }
 
-/* 左下虛擬搖桿 */
-#joy-zone {
+/* 左半畫面動態虛擬搖桿（點擊即於該位置生成，放開隱藏） */
+#joy-area {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 50vw;
+  height: 100vh;
+  z-index: 15;
+  touch-action: none;
   pointer-events: auto;
+}
+
+#joy-zone {
+  position: fixed;
+  left: 0;
+  top: 0;
   width: 108px;
   height: 108px;
   border-radius: 50%;
-  background: rgba(15, 23, 42, 0.42);
-  border: 2px solid rgba(255, 255, 255, 0.22);
-  position: relative;
-  touch-action: none;
+  background: rgba(15, 23, 42, 0.44);
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -50%) scale(0.85);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+#joy-zone.active {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
 }
 
 #joy-knob {
@@ -276,6 +297,10 @@
 
 /* 底部中央雙圓圈藥水欄 */
 #potion-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  transform: translateX(-50%);
   pointer-events: auto;
   display: flex;
   align-items: center;
@@ -284,7 +309,6 @@
   border: 1px solid rgba(255, 255, 255, 0.16);
   padding: 5px 9px;
   border-radius: 99px;
-  margin-bottom: 3px;
 }
 
 .pot-btn {
