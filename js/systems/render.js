@@ -81,6 +81,15 @@
     ctx.fillText(e.badge, 0, 1);
   }
 
+  // 依怪物與玩家等級差決定顏色（紅：極危險 / 橘：具挑戰 / 綠：匹配 / 灰黑：碾壓）
+  function getLevelColor(enemyLv, playerLv) {
+    const diff = (enemyLv || 1) - (playerLv || 1);
+    if (diff >= 6) return '#f87171';  // 紅：差距太大
+    if (diff >= 2) return '#fb923c';  // 橘：差距還可以
+    if (diff >= -3) return '#4ade80'; // 綠：等級匹配
+    return '#64748b';                 // 黑灰：等級碾壓
+  }
+
   function render() {
     const st = RPG.state;
     const player = st.player;
@@ -515,13 +524,25 @@
         return;
       }
 
-      // 雙層延遲扣血條
-      const bw = (e.isElite || e.role === 'tank') ? 48 : 34;
+      // 雙層延遲扣血條 + 左側等級差色碼標籤（紅／橘／綠／黑灰）
+      const bw = (e.isBoss || e.isElite || e.role === 'tank') ? 48 : 34;
       const bx = e.x - bw / 2, by = e.y - e.r - 13;
       ctx.fillStyle = 'rgba(15,23,42,0.88)'; ctx.fillRect(bx, by, bw, 5);
       ctx.fillStyle = '#fef08a'; ctx.fillRect(bx + 1, by + 1, (bw - 2) * Math.max(0, e.displayHp / e.maxHp), 3);
       ctx.fillStyle = (e.behavior === 'neutral' && !e.provoked) ? '#38bdf8' : '#ef4444';
       ctx.fillRect(bx + 1, by + 1, (bw - 2) * Math.max(0, e.hp / e.maxHp), 3);
+
+      // 血條左側顯示怪物等級（依與玩家等級差上色）
+      const lvColor = getLevelColor(e.dangerLv, player.level);
+      ctx.font = '900 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#090d16';
+      ctx.strokeText('Lv.' + e.dangerLv, bx - 4, by + 3);
+      ctx.fillStyle = lvColor;
+      ctx.fillText('Lv.' + e.dangerLv, bx - 4, by + 3);
+      ctx.textAlign = 'center';
 
       // 坦克/精英/隊長 琥珀金色架勢條（Poise Bar）
       if (e.maxPoise > 0) {
@@ -763,6 +784,7 @@
   RPG.render = {
     syncCanvas,
     drawEnemySilhouette,
+    getLevelColor,
     render,
     renderWorldMap
   };

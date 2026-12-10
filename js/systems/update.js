@@ -362,7 +362,8 @@
     if (bHud) {
       if (activeBoss) {
         bHud.classList.add('show');
-        $('boss-hud-name').textContent = activeBoss.badge + ' ' + activeBoss.label + ' (Lv.' + activeBoss.dangerLv + ')';
+        const bLvColor = RPG.render.getLevelColor ? RPG.render.getLevelColor(activeBoss.dangerLv, player.level) : '#fde047';
+        $('boss-hud-name').innerHTML = activeBoss.badge + ' ' + activeBoss.label + ' <span style="color:' + bLvColor + ';">(Lv.' + activeBoss.dangerLv + ')</span>';
         $('boss-hp-bar').style.width = Math.max(0, Math.min(100, (activeBoss.hp / activeBoss.maxHp) * 100)) + '%';
         $('boss-hp-txt').textContent = Math.ceil(activeBoss.hp) + ' / ' + activeBoss.maxHp;
         $('boss-poise-bar').style.width = Math.max(0, Math.min(100, (activeBoss.poise / activeBoss.maxPoise) * 100)) + '%';
