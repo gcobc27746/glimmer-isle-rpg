@@ -1,16 +1,6 @@
 (function (RPG) {
   'use strict';
 
-  // 世界地形地標系統：主幹道、蜿蜒河流、木橋、村莊木柵／城鎮石牆壁壘
-  const RIVER_HALF_W = 34;
-  const ROAD_HALF_W = 30;
-
-  // 4 條從微光村 (0,0) 通往 4 大區域首領的主幹道路段
-  function getMainRoadSegments() {
-    const defs = RPG.data.BOSS_DEFINITIONS || [];
-    return defs.map(b => ({ x1: 0, y1: 0, x2: b.x, y2: b.y, name: b.name, ico: b.ico }));
-  }
-
   function distToSegment(px, py, x1, y1, x2, y2) {
     const vx = x2 - x1, vy = y2 - y1;
     const len2 = vx * vx + vy * vy;
@@ -19,112 +9,151 @@
     return Math.hypot(px - (x1 + t * vx), py - (y1 + t * vy));
   }
 
-  // 檢查座標是否位於道路上（含微光村外十字延伸路與 4 條主幹道）
-  function isOnRoad(wx, wy) {
-    const segs = getMainRoadSegments();
-    for (let i = 0; i < segs.length; i++) {
-      const s = segs[i];
-      if (distToSegment(wx, wy, s.x1, s.y1, s.x2, s.y2) <= ROAD_HALF_W) return true;
+  function inEllipse(px, py, ex, ey, rx, ry) {
+    const dx = (px - ex) / rx, dy = (py - ey) / ry;
+    return (dx * dx + dy * dy) <= 1.0;
+  }
+
+  function isOnMainland(wx, wy) {
+    const shapes = RPG.worldData.MAINLAND_SHAPES;
+    for (let i = 0; i < shapes.length; i++) {
+      const s = shapes[i];
+      if (inEllipse(wx, wy, s.x, s.y, s.rx, s.ry)) return true;
     }
-    // 微光村四向城門十字短道
-    if (Math.abs(wx) <= ROAD_HALF_W && Math.abs(wy) <= 340) return true;
-    if (Math.abs(wy) <= ROAD_HALF_W && Math.abs(wx) <= 340) return true;
     return false;
   }
 
-  // 兩條貫穿微光島的蜿蜒河流中心線公式
-  function getRiver1X(y) { return 660 + Math.sin(y / 340) * 110; }
-  function getRiver2Y(x) { return -580 + Math.sin(x / 320) * 110; }
-
-  function getRiverInfo(wx, wy) {
-    // 避開微光村與 Boss 競技場
-    if (Math.hypot(wx, wy) < 320) return null;
-    const defs = RPG.data.BOSS_DEFINITIONS || [];
-    for (let i = 0; i < defs.length; i++) {
-      if (Math.hypot(wx - defs[i].x, wy - defs[i].y) < 190) return null;
+  function getIslandAt(wx, wy) {
+    const islands = RPG.worldData.ISLANDS;
+    for (let i = 0; i < islands.length; i++) {
+      const isl = islands[i];
+      if (inEllipse(wx, wy, isl.x, isl.y, isl.rx, isl.ry)) return isl;
     }
-
-    const d1 = Math.abs(wx - getRiver1X(wy));
-    if (d1 <= RIVER_HALF_W) return { river: 1, dist: d1 };
-
-    const d2 = Math.abs(wy - getRiver2Y(wx));
-    if (d2 <= RIVER_HALF_W) return { river: 2, dist: d2 };
-
     return null;
   }
 
-  // 計算所有木橋中心點（主幹道與河流交叉處 + 固定間距渡橋，確保玩家絕不會被困住）
-  let cachedBridges = null;
-  function getBridges() {
-    if (cachedBridges) return cachedBridges;
-    const list = [];
+  function isOnLand(wx, wy) {
+    return isOnMainland(wx, wy) || !!getIslandAt(wx, wy);
+  }
 
-    // River 1 (垂直流向，x ≈ 660) 上的木橋（含東北／東南主幹道交點與定期渡橋）
-    const r1Ys = [-1900, -1200, -640, 0, 640, 1280, 1950];
-    r1Ys.forEach(y => {
-      list.push({ x: Math.round(getRiver1X(y)), y, horizontal: true, w: 92, h: 66 });
-    });
+  function isInLake(wx, wy) {
+    const lakes = RPG.worldData.LAKES;
+    for (let i = 0; i < lakes.length; i++) {
+      const lk = lakes[i];
+      if (lk.frozen) continue; // 冰封湖可於冰面行走
+      if (inEllipse(wx, wy, lk.x, lk.y, lk.rx, lk.ry)) return true;
+    }
+    return false;
+  }
 
-    // River 2 (水平流向，y ≈ -580) 上的木橋（含東北／西北主幹道交點與定期渡橋）
-    const r2Xs = [-1900, -1250, -590, 0, 590, 1250, 1900];
-    r2Xs.forEach(x => {
-      list.push({ x, y: Math.round(getRiver2Y(x)), horizontal: false, w: 66, h: 92 });
-    });
-
-    cachedBridges = list;
-    return list;
+  function isInRiver(wx, wy) {
+    const rivers = RPG.worldData.RIVERS;
+    for (let i = 0; i < rivers.length; i++) {
+      const rv = rivers[i];
+      const pts = rv.pts;
+      for (let j = 0; j < pts.length - 1; j++) {
+        if (distToSegment(wx, wy, pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1]) <= rv.halfW) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   function isOnBridge(wx, wy) {
-    const bridges = getBridges();
+    const bridges = RPG.worldData.BRIDGES;
     for (let i = 0; i < bridges.length; i++) {
       const b = bridges[i];
-      if (Math.abs(wx - b.x) <= b.w / 2 && Math.abs(wy - b.y) <= b.h / 2) return true;
+      if (distToSegment(wx, wy, b.x1, b.y1, b.x2, b.y2) <= b.halfW) return true;
     }
     return false;
   }
 
+  // 原始水域判定（不含橋樑豁免，用於自檢橋樑中點是否真的跨在水面上）
+  function isWaterRaw(wx, wy) {
+    if (!isOnLand(wx, wy)) return true;
+    if (isInLake(wx, wy)) return true;
+    if (isInRiver(wx, wy)) return true;
+    return false;
+  }
+
+  // 實際不可涉水判定（橋樑上永遠可通行）
   function isInWater(wx, wy) {
-    return !!getRiverInfo(wx, wy) && !isOnBridge(wx, wy);
+    return isWaterRaw(wx, wy) && !isOnBridge(wx, wy);
   }
 
-  // 村莊木柵與大型城鎮石牆壁壘（留出東西南北 4 個寬敞城門通道）
-  function isBlockedBySettlementWall(wx, wy, r) {
-    const s = RPG.world.getSafeSettlementAt(wx, wy, 30);
-    if (!s || (s.key !== '0,0' && s.type !== 'town')) return false;
-    const d = Math.hypot(wx - s.x, wy - s.y);
-    const wallR = s.radius;
-    const wallThick = 11;
-    if (Math.abs(d - wallR) > wallThick + (r || 0) * 0.65) return false;
-
-    // 4 個寬敞城門（正東/正南/正西/正北，各開 ±0.30 rad ≈ 130px 寬）
-    const ang = Math.atan2(wy - s.y, wx - s.x);
-    const gates = [0, Math.PI / 2, Math.PI, -Math.PI, -Math.PI / 2];
-    for (let i = 0; i < gates.length; i++) {
-      if (Math.abs(ang - gates[i]) < 0.30) return false;
+  function isInMountain(wx, wy, r) {
+    const bars = RPG.worldData.MOUNTAIN_BARRIERS;
+    const pad = (r || 0) * 0.6;
+    for (let i = 0; i < bars.length; i++) {
+      const b = bars[i];
+      if (distToSegment(wx, wy, b.x1, b.y1, b.x2, b.y2) <= b.halfW + pad) return true;
     }
-    return true;
+    return false;
   }
 
-  // 綜合不可通行地形判定（河流非橋段 + 村莊／城堡壁壘）
+  // 綜合不可通行地形判定（外海／湖泊／河流非橋段 + 山脈峽谷壁壘）
   function isTerrainBlocked(wx, wy, r) {
     if (isInWater(wx, wy)) return true;
-    if (isBlockedBySettlementWall(wx, wy, r)) return true;
+    if (isInMountain(wx, wy, r)) return true;
     return false;
+  }
+
+  // 檢查是否走在踩踏小徑上（提供 +12% 行軍移速）
+  function isOnRoad(wx, wy) {
+    const checkList = (trails, halfW) => {
+      for (let i = 0; i < trails.length; i++) {
+        const pts = trails[i];
+        for (let j = 0; j < pts.length - 1; j++) {
+          if (distToSegment(wx, wy, pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1]) <= halfW) return true;
+        }
+      }
+      return false;
+    };
+    return checkList(RPG.worldData.MAIN_TRAILS, 36) || checkList(RPG.worldData.SIDE_TRAILS, 28);
+  }
+
+  // 取得座標對應的 16 大階梯區域與建議等級
+  function getRegionAt(wx, wy) {
+    const isl = getIslandAt(wx, wy);
+    if (isl) return isl;
+    if (!isOnMainland(wx, wy)) {
+      return { id: 'ocean', name: '無盡海域', biome: 'ocean', minLv: 1, maxLv: 100 };
+    }
+    // 優先取落在半徑內且歸一化距離最近的區域
+    const regions = RPG.worldData.REGIONS;
+    let best = regions[0], bestScore = Infinity;
+    for (let i = 0; i < regions.length; i++) {
+      const rg = regions[i];
+      const normD = Math.hypot(wx - rg.x, wy - rg.y) / rg.r;
+      if (normD < bestScore) { bestScore = normD; best = rg; }
+    }
+    return best;
+  }
+
+  // 依區域回傳該點的精確怪物等級（Lv.1 → Lv.100 平滑過渡）
+  function getDangerLevelAt(wx, wy) {
+    const rg = getRegionAt(wx, wy);
+    if (!rg || rg.id === 'ocean') return 1;
+    const t = Math.min(1, Math.hypot(wx - (rg.x || 0), wy - (rg.y || 0)) / (rg.r || rg.rx || 1000));
+    return Math.max(1, Math.min(100, Math.round(rg.minLv + (rg.maxLv - rg.minLv) * t)));
   }
 
   RPG.terrain = {
-    RIVER_HALF_W,
-    ROAD_HALF_W,
-    getMainRoadSegments,
-    isOnRoad,
-    getRiver1X,
-    getRiver2Y,
-    getRiverInfo,
-    getBridges,
+    distToSegment,
+    inEllipse,
+    isOnMainland,
+    getIslandAt,
+    isOnLand,
+    isInLake,
+    isInRiver,
     isOnBridge,
+    isWaterRaw,
     isInWater,
-    isBlockedBySettlementWall,
-    isTerrainBlocked
+    isInMountain,
+    isTerrainBlocked,
+    isOnRoad,
+    getRegionAt,
+    getDangerLevelAt
   };
 })(window.RPG = window.RPG || {});

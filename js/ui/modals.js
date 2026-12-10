@@ -267,7 +267,36 @@
     RPG.state.isModalOpen = true;
     RPG.SoundFX.play('ui');
     RPG.$('map-modal').classList.add('open');
+    renderWaypointBar();
     RPG.render.renderWorldMap();
+  };
+
+  function renderWaypointBar() {
+    const bar = RPG.$('waypoint-bar');
+    if (!bar) return;
+    RPG.world.getAllSettlements();
+    const list = Array.from(RPG.state.discoveredSettlements.values());
+    bar.innerHTML = list.map(s =>
+      '<button class="slot-chip" style="flex:none;padding:3px 7px;font-size:10px;" onclick="fastTravelTo(\'' + s.key + '\')">🔮 ' + s.name + '</button>'
+    ).join('');
+  }
+
+  window.fastTravelTo = function (key) {
+    const s = RPG.state.discoveredSettlements.get(key);
+    if (!s) return;
+    const p = RPG.state.player;
+    p.x = s.x;
+    p.y = s.y + 55;
+    p.respawnX = s.x;
+    p.respawnY = s.y + 55;
+    p.respawnName = s.name;
+    RPG.state.camera.x = p.x - RPG.state.viewW / 2;
+    RPG.state.camera.y = p.y - RPG.state.viewH / 2;
+    RPG.SoundFX.play('heal');
+    RPG.vfx.showToast('🔮 已傳送至【' + s.name + '】', '#7dd3fc');
+    RPG.ui.updateHUD();
+    RPG.save.saveGame();
+    closeAllModals();
   };
 
   window.zoomWorldMap = function (f) {

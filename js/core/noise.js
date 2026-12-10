@@ -33,13 +33,10 @@
   }
 
   function getBiomeAt(wx, wy) {
-    if (Math.hypot(wx, wy) < 420) return 'meadow';
-    const seed = RPG.state.worldSeed;
-    const t = fbm2D(wx / 1700, wy / 1700, seed + 101);
-    const m = fbm2D(wx / 1700 + 31, wy / 1700 - 19, seed + 202);
-    if (t > 0.67) return m < 0.45 ? 'desert' : 'ruins';
-    if (t < 0.34) return m > 0.5 ? 'tundra' : 'swamp';
-    return m > 0.52 ? 'forest' : 'meadow';
+    if (RPG.terrain && RPG.terrain.getRegionAt) {
+      return RPG.terrain.getRegionAt(wx, wy).biome;
+    }
+    return 'meadow';
   }
 
   RPG.noise = {

@@ -63,19 +63,90 @@
       tank:   { label: '黑曜石守衛', badge: '⚔️', color: '#1e293b', stroke: '#93c5fd' },
       sniper: { label: '符文魔砲',   badge: '🔮', color: '#a21caf', stroke: '#f5d0fe' },
       leader: { label: '亡靈指揮官', badge: '👑', color: '#b45309', stroke: '#fde047' }
+    },
+    hills: {
+      grunt:  { label: '丘陵野狼',   badge: '🐺', color: '#4d7c0f', stroke: '#d9f99d' },
+      swarm:  { label: '哥布林突襲兵', badge: '👺', color: '#65a30d', stroke: '#ecfccb' },
+      tank:   { label: '巨岩山豬',   badge: '🐗', color: '#92400e', stroke: '#fed7aa' },
+      sniper: { label: '丘陵獵手',   badge: '🏹', color: '#15803d', stroke: '#bbf7d0' },
+      leader: { label: '丘陵戰酋',   badge: '🚩', color: '#d97706', stroke: '#fde68a' }
+    },
+    delta: {
+      grunt:  { label: '河岸魚人',   badge: '🐟', color: '#0f766e', stroke: '#99f6e4' },
+      swarm:  { label: '泥潭水蛭',   badge: '🪱', color: '#115e59', stroke: '#5eead4' },
+      tank:   { label: '河谷巨鱷',   badge: '🐊', color: '#134e4a', stroke: '#6ee7b7' },
+      sniper: { label: '毒鏢漁妖',   badge: '🎯', color: '#0e7490', stroke: '#a5f3fc' },
+      leader: { label: '潮汐祭司',   badge: '🔱', color: '#0284c7', stroke: '#bae6fd' }
+    },
+    deep_desert: {
+      grunt:  { label: '黃金沙蠍',   badge: '🦂', color: '#b45309', stroke: '#fde047' },
+      swarm:  { label: '烈焰沙蛇',   badge: '🐍', color: '#c2410c', stroke: '#fdba74' },
+      tank:   { label: '神殿砂魔像', badge: '🗿', color: '#78350f', stroke: '#fef08a' },
+      sniper: { label: '太陽神官',   badge: '☀️', color: '#d97706', stroke: '#fef9c3' },
+      leader: { label: '沙海法老衛', badge: '👑', color: '#eab308', stroke: '#fffbeb' }
+    },
+    wasteland: {
+      grunt:  { label: '枯骨戰士',   badge: '🦴', color: '#57534e', stroke: '#e7e5e4' },
+      swarm:  { label: '荒原禿鷲',   badge: '🦅', color: '#44403c', stroke: '#d6d3d1' },
+      tank:   { label: '骸骨巨獸',   badge: '🦬', color: '#292524', stroke: '#a8a29e' },
+      sniper: { label: '骨弓遊魂',   badge: '🏹', color: '#78716c', stroke: '#f5f5f4' },
+      leader: { label: '白骨督軍',   badge: '💀', color: '#991b1b', stroke: '#fca5a5' }
+    },
+    volcano: {
+      grunt:  { label: '熔岩火靈',   badge: '🔥', color: '#dc2626', stroke: '#fed7aa' },
+      swarm:  { label: '灰燼小鬼',   badge: '😈', color: '#991b1b', stroke: '#fca5a5' },
+      tank:   { label: '黑曜熔岩像', badge: '🌋', color: '#450a0a', stroke: '#fb923c' },
+      sniper: { label: '炎爆術士',   badge: '☄️', color: '#ea580c', stroke: '#fde047' },
+      leader: { label: '烈焰督軍',   badge: '👑', color: '#b91c1c', stroke: '#fef08a' }
+    },
+    pirate_isle: {
+      grunt:  { label: '海盜水手',   badge: '🏴‍☠️', color: '#92400e', stroke: '#fde68a' },
+      swarm:  { label: '海灣鸚鵡怪', badge: '🦜', color: '#15803d', stroke: '#bbf7d0' },
+      tank:   { label: '鐵鉤大副',   badge: '⚓', color: '#1e293b', stroke: '#cbd5e1' },
+      sniper: { label: '火槍海盜',   badge: '🔫', color: '#b45309', stroke: '#fef08a' },
+      leader: { label: '海盜舵手',   badge: '🧭', color: '#ca8a04', stroke: '#fef9c3' }
+    },
+    ghost_reef: {
+      grunt:  { label: '幽靈水手',   badge: '👻', color: '#0f766e', stroke: '#99f6e4' },
+      swarm:  { label: '怨靈海霧',   badge: '🌫️', color: '#1e293b', stroke: '#5eead4' },
+      tank:   { label: '沉船錨魔',   badge: '⚓', color: '#134e4a', stroke: '#6ee7b7' },
+      sniper: { label: '咒燈幽魂',   badge: '🏮', color: '#0e7490', stroke: '#a5f3fc' },
+      leader: { label: '幽靈大副',   badge: '💀', color: '#115e59', stroke: '#fde047' }
+    },
+    island_star: {
+      grunt:  { label: '星界哨兵',   badge: '✨', color: '#1d4ed8', stroke: '#bae6fd' },
+      swarm:  { label: '雷光精靈',   badge: '⚡', color: '#0284c7', stroke: '#fde047' },
+      tank:   { label: '天穹泰坦',   badge: '🛡️', color: '#1e3a8a', stroke: '#93c5fd' },
+      sniper: { label: '星隕法師',   badge: '🌠', color: '#4338ca', stroke: '#c7d2fe' },
+      leader: { label: '星界執政官', badge: '👑', color: '#0369a1', stroke: '#fef08a' }
+    },
+    island_void: {
+      grunt:  { label: '虛空行者',   badge: '👾', color: '#581c87', stroke: '#e879f9' },
+      swarm:  { label: '裂隙幼蟲',   badge: '🕷️', color: '#3b0764', stroke: '#f0abfc' },
+      tank:   { label: '深淵吞噬魔', badge: '🐙', color: '#2e1065', stroke: '#c084fc' },
+      sniper: { label: '虛空凝視眼', badge: '👁️', color: '#701a75', stroke: '#f5d0fe' },
+      leader: { label: '裂隙先知',   badge: '🔮', color: '#86198f', stroke: '#fde047' }
+    },
+    island_abyss: {
+      grunt:  { label: '龍裔親衛',   badge: '🐲', color: '#4c1d95', stroke: '#fde047' },
+      swarm:  { label: '深淵幼龍',   badge: '🦇', color: '#5b21b6', stroke: '#ddd6fe' },
+      tank:   { label: '黑龍重甲衛', badge: '🛡️', color: '#1e1b4b', stroke: '#a78bfa' },
+      sniper: { label: '龍息祭司',   badge: '🔥', color: '#7e22ce', stroke: '#fdba74' },
+      leader: { label: '古龍騎士長', badge: '👑', color: '#6d28d9', stroke: '#fef08a' }
     }
   };
 
   RPG.enemies.createEnemyByRole = function (x, y, role, squadId, isNeutral, isElite) {
     const cfg = RPG.data.ENEMY_ROLES[role] || RPG.data.ENEMY_ROLES.grunt;
     const dist = Math.hypot(x, y);
-    const dangerLv = Math.max(1, Math.floor(dist / 650) + 1);
-    const scale = 1 + (dangerLv - 1) * 0.38;
+    const dangerLv = RPG.terrain ? RPG.terrain.getDangerLevelAt(x, y) : Math.max(1, Math.floor(dist / 650) + 1);
+    // Lv.1 → Lv.100 平滑線性+輕微二階成長，配合漸近線防禦與多項式經驗曲線
+    const scale = 1 + (dangerLv - 1) * 0.24 + Math.pow(dangerLv - 1, 1.32) * 0.04;
     const eliteMult = isElite ? 1.85 : 1.0;
-    const maxHp = Math.floor(56 * scale * cfg.hpMult * eliteMult);
+    const maxHp = Math.floor(54 * scale * cfg.hpMult * eliteMult);
     const maxPoise = isElite ? Math.max(115, Math.floor(cfg.poise * 1.45)) : cfg.poise;
 
-    // 依距離與生態系套用主題怪物外觀（新手村周邊 < 950px 專屬史萊姆與哥布林主題）
+    // 依距離與生態系套用主題怪物外觀（微光村周邊 < 950px 專屬史萊姆與哥布林主題）
     const biome = RPG.noise ? RPG.noise.getBiomeAt(x, y) : 'meadow';
     const themeKey = dist < 950 ? 'starter' : (RPG.data.BIOME_ENEMY_THEMES[biome] ? biome : 'meadow');
     const theme = RPG.data.BIOME_ENEMY_THEMES[themeKey][role] || cfg;

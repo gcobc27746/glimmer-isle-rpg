@@ -9,6 +9,7 @@
         seed: st.worldSeed,
         a11y: st.a11y,
         explored: Array.from(st.exploredChunks),
+        discoveredSettlements: Array.from(st.discoveredSettlements.keys()),
         player: {
           x: p.x, y: p.y, respawnX: p.respawnX, respawnY: p.respawnY, respawnName: p.respawnName,
           level: p.level, exp: p.exp, maxExp: p.maxExp, hp: p.hp, maxHp: p.maxHp,
@@ -34,6 +35,12 @@
       if (data.seed) st.worldSeed = data.seed;
       if (data.a11y) st.a11y = Object.assign({}, st.a11y, data.a11y);
       if (Array.isArray(data.explored)) data.explored.forEach(k => st.exploredChunks.add(k));
+      if (Array.isArray(data.discoveredSettlements) && RPG.worldData && RPG.worldData.SETTLEMENTS) {
+        data.discoveredSettlements.forEach(k => {
+          const found = RPG.worldData.SETTLEMENTS.find(s => s.key === k);
+          if (found) st.discoveredSettlements.set(k, found);
+        });
+      }
       if (data.player) {
         const dp = data.player;
         Object.assign(st.player, dp);

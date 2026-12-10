@@ -10,7 +10,14 @@
 
     $('hud-lv').textContent = 'Lv.' + player.level;
     const safe = RPG.world.getSafeSettlementAt(player.x, player.y);
-    $('hud-zone').textContent = safe ? safe.name : RPG.config.BIOMES[RPG.noise.getBiomeAt(player.x, player.y)].name;
+    if (safe) {
+      $('hud-zone').textContent = safe.ico + ' ' + safe.name;
+    } else if (RPG.terrain && RPG.terrain.getRegionAt) {
+      const rg = RPG.terrain.getRegionAt(player.x, player.y);
+      $('hud-zone').textContent = rg.name + ' Lv.' + rg.minLv + '-' + rg.maxLv;
+    } else {
+      $('hud-zone').textContent = RPG.config.BIOMES[RPG.noise.getBiomeAt(player.x, player.y)].name;
+    }
     $('hud-hp-bar').style.width = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100)) + '%';
     $('hud-hp-txt').textContent = Math.ceil(player.hp) + ' / ' + player.maxHp + (player.shield > 0 ? ' (+' + Math.ceil(player.shield) + ')' : '');
     $('hud-exp-bar').style.width = Math.min(100, (player.exp / player.maxExp) * 100) + '%';

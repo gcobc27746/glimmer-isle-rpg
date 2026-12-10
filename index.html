@@ -201,8 +201,9 @@
         <button class="close-btn" onclick="closeAllModals()">✕</button>
       </div>
       <canvas id="worldMapCanvas" width="400" height="270"></canvas>
+      <div id="waypoint-bar" style="display:flex;flex-wrap:wrap;gap:4px;"></div>
       <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#cbd5e1;">
-        <span>🟡你 🏕️聚落 🏘️村莊 🏰城鎮 🟣寶箱 💀首領</span>
+        <span>🟡你 🔮傳送點 🏰城鎮 🟣寶箱 💀首領</span>
         <div style="display:flex;gap:6px;">
           <button class="close-btn" onclick="zoomWorldMap(1.25)">＋</button>
           <button class="close-btn" onclick="zoomWorldMap(0.8)">－</button>
@@ -265,6 +266,7 @@
   <script src="js/core/audio.js"></script>
   <script src="js/core/input.js"></script>
   <script src="js/core/save.js"></script>
+  <script src="js/world/worldMapData.js"></script>
   <script src="js/world/terrain.js"></script>
   <script src="js/world/world.js"></script>
   <script src="js/systems/vfx.js"></script>

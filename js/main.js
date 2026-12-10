@@ -103,10 +103,10 @@
       errs.push('聚落怪物禁入屏障異常');
     }
 
-    // 10. 區域 Boss 實例化、漸進任務狀態機與一鍵賣裝驗證
+    // 10. 12 位區域首領實例化、漸進任務狀態機與一鍵賣裝驗證
     const bossDefs = RPG.data.BOSS_DEFINITIONS || [];
-    if (bossDefs.length !== 4 || bossDefs.some(b => RPG.world.getSafeSettlementAt(b.x, b.y) !== null)) {
-      errs.push('區域Boss配置異常');
+    if (bossDefs.length !== 12 || bossDefs.some(b => RPG.world.getSafeSettlementAt(b.x, b.y) !== null || RPG.terrain.isTerrainBlocked(b.x, b.y, 20))) {
+      errs.push('12區域Boss位置或配置異常');
     } else {
       const bInst = RPG.bosses.createBossInstance(bossDefs[0]);
       if (!bInst.isBoss || bInst.maxPoise < 180) errs.push('Boss實例異常');
@@ -136,14 +136,24 @@
       errs.push('一鍵賣裝邏輯異常');
     }
 
-    // 11. 地形地標（河流阻擋、木橋通行、村莊壁壘與城門通道）與新手村主題怪驗證
-    if (RPG.terrain) {
-      const r1x = RPG.terrain.getRiver1X(320); // 非木橋段河中心
-      if (!RPG.terrain.isInWater(r1x, 320)) errs.push('河流阻擋判定異常');
-      const b0 = RPG.terrain.getBridges()[0];
-      if (!b0 || RPG.terrain.isInWater(b0.x, b0.y)) errs.push('木橋通行判定異常');
-      if (!RPG.terrain.isBlockedBySettlementWall(156, 156, 17) || RPG.terrain.isBlockedBySettlementWall(220, 0, 17)) {
-        errs.push('村莊壁壘城門判定異常');
+    // 11. 嚴格檢查全部 9 座橋樑（兩端接陸地、中點跨水面且可通行）、9 據點、河流與外海阻擋
+    if (RPG.terrain && RPG.worldData) {
+      const badBridges = [];
+      RPG.worldData.BRIDGES.forEach(b => {
+        const mx = (b.x1 + b.x2) / 2, my = (b.y1 + b.y2) / 2;
+        const endAOk = !RPG.terrain.isWaterRaw(b.x1, b.y1) && !RPG.terrain.isTerrainBlocked(b.x1, b.y1, 17);
+        const endBOk = !RPG.terrain.isWaterRaw(b.x2, b.y2) && !RPG.terrain.isTerrainBlocked(b.x2, b.y2, 17);
+        const midOk = RPG.terrain.isWaterRaw(mx, my) && !RPG.terrain.isTerrainBlocked(mx, my, 17);
+        if (!endAOk || !endBOk || !midOk) badBridges.push(b.id);
+      });
+      if (badBridges.length > 0) errs.push('橋樑銜接異常:' + badBridges.join(','));
+
+      const badSettle = RPG.worldData.SETTLEMENTS.filter(s => RPG.terrain.isTerrainBlocked(s.x, s.y, 20));
+      if (badSettle.length > 0) errs.push('據點落水或撞山');
+
+      // 確認非橋河段與外海嚴格阻擋
+      if (!RPG.terrain.isTerrainBlocked(1580, 420, 17) || !RPG.terrain.isTerrainBlocked(8500, 8500, 17)) {
+        errs.push('河流或外海阻擋異常');
       }
     }
     const starterMob = RPG.enemies.createEnemyByRole(350, 0, 'grunt', 'sq_st', false, false);
@@ -152,7 +162,7 @@
     const pill = RPG.$('selftest-pill');
     if (pill) {
       if (errs.length === 0) {
-        pill.textContent = '✅ 系統自檢通過：河流木橋 / 村莊壁壘 / 主題怪物 / 4 區域 Boss 正常';
+        pill.textContent = '✅ 系統自檢通過：v3 大世界 / 9 橋樑銜接 / 12 首領 / 河流海洋阻擋正常';
         pill.style.display = 'block';
         pill.style.opacity = '1';
         setTimeout(() => { pill.style.opacity = '0'; setTimeout(() => { pill.style.display = 'none'; }, 550); }, 3500);
