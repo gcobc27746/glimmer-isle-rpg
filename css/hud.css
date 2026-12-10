@@ -110,6 +110,8 @@
   font-size: 10.5px;
   font-weight: 700;
   color: #fde68a;
+  width: fit-content;
+  max-width: min(320px, 64vw);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -445,14 +447,14 @@
 
 .cd-mask.show { display: flex; }
 
-/* 橫式螢幕緊湊 HUD 與縮小按鍵（保留攻擊力／金幣等迷你數值列） */
+/* 橫式螢幕緊湊 HUD 與縮小按鍵（與網頁版統一為左上垂直排列，任務文字不截斷） */
 @media (orientation: landscape) and (max-height: 520px) {
   #hud-top { padding-left: calc(env(safe-area-inset-left, 0px) + 10px); }
-  #left-hud-col { flex-direction: row; align-items: flex-start; max-width: 66vw; gap: 6px; }
+  #left-hud-col { flex-direction: column; align-items: flex-start; max-width: 58vw; gap: 4px; }
   #status-card { padding: 4px 7px; min-width: 175px; max-width: 220px; }
   .stats-mini { display: flex; font-size: 9.5px; gap: 3px; margin-top: 2px; }
   .stat-pill { padding: 1px 4px; }
-  #quest-pill { max-width: 185px; padding: 4px 8px; }
+  #quest-pill { max-width: min(320px, 58vw); padding: 3px 8px; font-size: 10px; }
   #minimap-box { width: 64px; height: 64px; }
   #joy-zone { width: 88px; height: 88px; }
   #joy-knob { width: 36px; height: 36px; }
