@@ -33,15 +33,15 @@
       const locked = (nd.req && !(player.nodes[nd.req] > 0)) || (nd.mutex && player.nodes[nd.mutex] > 0);
       const cls = lv >= nd.max ? 'maxed' : (lv > 0 ? 'unlocked' : (locked ? 'locked' : ''));
       return '<div class="node-card ' + cls + '" onclick="upgradeNode(\'' + id + '\')">' +
-        '<div style="font-weight:800;color:#fff;">' + nd.name + ' (' + lv + '/' + nd.max + ')</div>' +
-        '<div style="font-size:10px;color:#cbd5e1;margin-top:2px;">' + nd.desc + '</div></div>';
+        '<div class="node-name">' + nd.name + '<span class="node-lv">(' + lv + '/' + nd.max + ')</span></div>' +
+        '<div class="node-desc">' + nd.desc + '</div></div>';
     };
     $('skill-tree-content').innerHTML =
       '<svg class="tree-svg" viewBox="0 0 300 180" preserveAspectRatio="none">' +
-      '<line x1="150" y1="30" x2="75" y2="85" stroke="rgba(125,211,252,0.45)" stroke-width="2"/>' +
-      '<line x1="150" y1="30" x2="225" y2="85" stroke="rgba(125,211,252,0.45)" stroke-width="2"/>' +
-      '<line x1="75" y1="95" x2="75" y2="150" stroke="rgba(251,191,36,0.5)" stroke-width="2"/>' +
-      '<line x1="225" y1="95" x2="225" y2="150" stroke="rgba(251,191,36,0.5)" stroke-width="2"/>' +
+      '<line x1="150" y1="30" x2="75" y2="85" stroke="rgba(239,233,222,0.18)" stroke-width="1.5"/>' +
+      '<line x1="150" y1="30" x2="225" y2="85" stroke="rgba(239,233,222,0.18)" stroke-width="1.5"/>' +
+      '<line x1="75" y1="95" x2="75" y2="150" stroke="rgba(224,164,75,0.42)" stroke-width="1.5"/>' +
+      '<line x1="225" y1="95" x2="225" y2="150" stroke="rgba(224,164,75,0.42)" stroke-width="1.5"/>' +
       '</svg><div class="tree-grid">' +
       '<div class="tree-tier" style="justify-content:center;">' + mkCard(t1) + '</div>' +
       '<div class="tree-tier">' + mkCard(t2a) + mkCard(t2b) + '</div>' +
@@ -61,12 +61,12 @@
     closeAllModals();
     RPG.state.isModalOpen = true;
     RPG.SoundFX.play('ui');
-    $('dialog-title').textContent = npc.emoji + ' ' + npc.name;
+    $('dialog-title').textContent = npc.name;
     const body = $('dialog-body'), acts = $('dialog-actions');
     acts.innerHTML = '';
     if (npc.role === 'elder') {
-      body.textContent = '野外敵人已組成五職能戰術小隊！優先擊破金色光環的「增益隊長」，並利用普攻第3段重擊與技能削空「重甲坦克/精英」的架勢條創造 1.8 秒破防易傷！';
-      acts.innerHTML = '<button class="btn-primary" onclick="closeAllModals()">明白，出發！</button>';
+      body.textContent = '野外敵人已組成五職能戰術小隊。優先擊破金色光環的增益隊長，並利用普攻第 3 段重擊與技能削空重甲坦克或精英的架勢條，創造 1.8 秒破防易傷。';
+      acts.innerHTML = '<button class="btn-primary" onclick="closeAllModals()">明白，出發</button>';
     } else if (npc.role === 'smith') {
       RPG.equipment.getShopStock(false);
       if (!RPG.state.selectedShopGearId && RPG.state.shopGearStock.length > 0) {
@@ -74,10 +74,10 @@
       }
       renderSmithShopSection();
     } else {
-      body.textContent = '歡迎光臨藥水鋪！目前金幣：' + player.gold + 'G。';
+      body.textContent = '目前持有金幣：' + player.gold + 'G。';
       Object.keys(POTIONS).forEach(k => {
         const p = POTIONS[k];
-        acts.innerHTML += '<button class="btn-primary" style="background:rgba(30,41,59,0.9);border:1px solid rgba(255,255,255,0.18);" onclick="buyPotion(\'' + k + '\')">' + p.ico + ' 購買 ' + p.name + ' (' + p.price + 'G)｜持有 ' + (player.potions[k] || 0) + '</button>';
+        acts.innerHTML += '<button class="btn-secondary" style="width:100%;justify-content:space-between;" onclick="buyPotion(\'' + k + '\')"><span>' + p.ico + ' 購買 ' + p.name + '（持有 ' + (player.potions[k] || 0) + '）</span><span class="num" style="color:var(--accent);">' + p.price + 'G</span></button>';
       });
     }
     $('dialog-modal').classList.add('open');
@@ -109,7 +109,9 @@
 
   window.toggleMute = function () {
     RPG.SoundFX.muted = !RPG.SoundFX.muted;
-    RPG.$('mute-btn').textContent = RPG.SoundFX.muted ? '🔇' : '🔊';
+    RPG.$('mute-btn').innerHTML = RPG.SoundFX.muted
+      ? '<svg class="ui-ico" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>'
+      : '<svg class="ui-ico" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
   };
 
   window.openSkillModal = function () {
@@ -203,15 +205,15 @@
     const cmpHtml = selItem ? RPG.ui.buildCompareHtml(player.equipment[selItem.slot], selItem, 'shop') : '';
 
     $('dialog-actions').innerHTML =
-      '<div style="display:flex;gap:6px;">' +
-        '<button class="btn-secondary" style="flex:1;" onclick="upgradeGear(\'weapon\',' + wCost + ')">⚔️ 鍛造武器 (+3) ' + wCost + 'G</button>' +
-        '<button class="btn-secondary" style="flex:1;" onclick="upgradeGear(\'armor\',' + aCost + ')">🛡️ 鍛造護甲 (+2/+12) ' + aCost + 'G</button>' +
+      '<div style="display:flex;gap:8px;">' +
+        '<button class="btn-secondary" style="flex:1;" onclick="upgradeGear(\'weapon\',' + wCost + ')">鍛造武器 (+3) <span class="num" style="color:var(--accent);">' + wCost + 'G</span></button>' +
+        '<button class="btn-secondary" style="flex:1;" onclick="upgradeGear(\'armor\',' + aCost + ')">鍛造護甲 (+2/+12) <span class="num" style="color:var(--accent);">' + aCost + 'G</span></button>' +
       '</div>' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#94a3b8;margin-top:4px;">' +
-        '<span>🛍️ 鐵匠詞條裝備貨架（點擊比對屬性）</span>' +
-        '<button class="slot-chip" style="flex:none;padding:3px 8px;" onclick="refreshShopGear()">🔄 刷新 (15G)</button>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--text-muted);margin-top:4px;">' +
+        '<span>鐵匠詞條裝備貨架（點選比對屬性）</span>' +
+        '<button class="slot-chip" style="flex:none;padding:0 8px;min-height:28px;" onclick="refreshShopGear()">刷新 (15G)</button>' +
       '</div>' +
-      '<div style="display:flex;flex-direction:column;gap:5px;">' + listHtml + '</div>' +
+      '<div style="display:flex;flex-direction:column;gap:8px;">' + listHtml + '</div>' +
       cmpHtml;
   }
 

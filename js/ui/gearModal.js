@@ -45,31 +45,31 @@
 
     const leftCol = curItem
       ? '<div class="compare-col" style="border-color:' + cr.color + '55;">' +
-          '<div class="compare-head">目前裝備（' + slotName + '）</div>' +
-          '<div style="font-weight:900;color:' + cr.color + ';">' + curItem.ico + ' ' + curItem.name + ' <span style="font-size:9.5px;">[' + cr.name + ' Lv.' + curItem.level + ']</span></div>' +
-          formatSingleStat('⚔️ 攻擊', cs.atk) +
-          formatSingleStat('❤️ 生命', cs.maxHp) +
-          formatSingleStat('🛡️ 防禦', cs.def) +
-          formatSingleStat('💥 暴擊', cs.crit, true) +
-          formatSingleStat('💨 移速', cs.speed) +
+          '<div class="compare-head">目前裝備（' + SLOTS[newItem.slot].name + '）</div>' +
+          '<div style="font-weight:700;color:' + cr.color + ';">' + curItem.ico + ' ' + curItem.name + ' <span class="num" style="font-size:10px;color:var(--text-muted);">[' + cr.name + ' Lv.' + curItem.level + ']</span></div>' +
+          formatSingleStat('攻擊', cs.atk) +
+          formatSingleStat('生命', cs.maxHp) +
+          formatSingleStat('防禦', cs.def) +
+          formatSingleStat('暴擊', cs.crit, true) +
+          formatSingleStat('移速', cs.speed) +
           renderAffixList(curItem.affixes, newItem.affixes, false) +
         '</div>'
       : '<div class="compare-col">' +
-          '<div class="compare-head">目前裝備（' + slotName + '）</div>' +
-          '<div style="color:#64748b;padding:12px 0;text-align:center;">（此欄位目前空置）</div>' +
+          '<div class="compare-head">目前裝備（' + SLOTS[newItem.slot].name + '）</div>' +
+          '<div style="color:var(--text-muted);padding:12px 0;text-align:center;">此欄位目前空置</div>' +
         '</div>';
 
     const statRows = [];
-    if (ns.atk || cs.atk) statRows.push(formatStatDiff('⚔️ 攻擊', cs.atk, ns.atk));
-    if (ns.maxHp || cs.maxHp) statRows.push(formatStatDiff('❤️ 生命', cs.maxHp, ns.maxHp));
-    if (ns.def || cs.def) statRows.push(formatStatDiff('🛡️ 防禦', cs.def, ns.def));
-    if (ns.crit || cs.crit) statRows.push(formatStatDiff('💥 暴擊', cs.crit, ns.crit, true));
-    if (ns.speed || cs.speed) statRows.push(formatStatDiff('💨 移速', cs.speed, ns.speed));
+    if (ns.atk || cs.atk) statRows.push(formatStatDiff('攻擊', cs.atk, ns.atk));
+    if (ns.maxHp || cs.maxHp) statRows.push(formatStatDiff('生命', cs.maxHp, ns.maxHp));
+    if (ns.def || cs.def) statRows.push(formatStatDiff('防禦', cs.def, ns.def));
+    if (ns.crit || cs.crit) statRows.push(formatStatDiff('暴擊', cs.crit, ns.crit, true));
+    if (ns.speed || cs.speed) statRows.push(formatStatDiff('移速', cs.speed, ns.speed));
 
     const rightCol =
-      '<div class="compare-col" style="border-color:' + nr.color + '99;background:' + nr.bg + ';">' +
+      '<div class="compare-col" style="border-color:' + nr.color + '88;background:' + nr.bg + ';">' +
         '<div class="compare-head">' + (mode === 'shop' ? '商店新裝備' : '選中裝備') + '</div>' +
-        '<div style="font-weight:900;color:' + nr.color + ';">' + newItem.ico + ' ' + newItem.name + ' <span style="font-size:9.5px;">[' + nr.name + ' Lv.' + newItem.level + ']</span></div>' +
+        '<div style="font-weight:700;color:' + nr.color + ';">' + newItem.ico + ' ' + newItem.name + ' <span class="num" style="font-size:10px;color:var(--text-muted);">[' + nr.name + ' Lv.' + newItem.level + ']</span></div>' +
         statRows.join('') +
         renderAffixList(newItem.affixes, curItem ? curItem.affixes : [], true) +
       '</div>';
@@ -77,15 +77,15 @@
     let actionsHtml = '';
     if (mode === 'inventory') {
       actionsHtml = '<div class="compare-actions">' +
-        '<button class="btn-primary" onclick="doEquipGear(\'' + newItem.id + '\', false)">✅ 裝備</button>' +
-        (curItem ? '<button class="btn-primary" style="background:linear-gradient(135deg,#059669,#10b981);" onclick="doEquipGear(\'' + newItem.id + '\', true)">💰 裝備並賣舊 (+' + curItem.sellPrice + 'G)</button>' : '') +
-        '<button class="btn-danger" onclick="doSellGear(\'' + newItem.id + '\')">🗑️ 賣出 (+' + newItem.sellPrice + 'G)</button>' +
+        '<button class="btn-primary" onclick="doEquipGear(\'' + newItem.id + '\', false)">裝備</button>' +
+        (curItem ? '<button class="btn-positive" onclick="doEquipGear(\'' + newItem.id + '\', true)">裝備並賣舊 (+' + curItem.sellPrice + 'G)</button>' : '') +
+        '<button class="btn-danger" onclick="doSellGear(\'' + newItem.id + '\')">賣出 (+' + newItem.sellPrice + 'G)</button>' +
       '</div>';
     } else if (mode === 'shop') {
       actionsHtml = '<div class="compare-actions">' +
-        '<button class="btn-primary" onclick="buyShopGear(\'' + newItem.id + '\', true, false)">⚔️ 購買並裝備 (-' + newItem.buyPrice + 'G)</button>' +
-        (curItem ? '<button class="btn-primary" style="background:linear-gradient(135deg,#059669,#10b981);" onclick="buyShopGear(\'' + newItem.id + '\', true, true)">💰 買裝並賣舊 (淨花 ' + Math.max(0, newItem.buyPrice - curItem.sellPrice) + 'G)</button>' : '') +
-        '<button class="btn-secondary" onclick="buyShopGear(\'' + newItem.id + '\', false, false)">🎒 僅買入背包</button>' +
+        '<button class="btn-primary" onclick="buyShopGear(\'' + newItem.id + '\', true, false)">購買並裝備 (-' + newItem.buyPrice + 'G)</button>' +
+        (curItem ? '<button class="btn-positive" onclick="buyShopGear(\'' + newItem.id + '\', true, true)">買裝並賣舊 (淨花 ' + Math.max(0, newItem.buyPrice - curItem.sellPrice) + 'G)</button>' : '') +
+        '<button class="btn-secondary" onclick="buyShopGear(\'' + newItem.id + '\', false, false)">僅買入背包</button>' +
       '</div>';
     }
 
@@ -101,16 +101,16 @@
           ' <span class="detail-badge" style="color:' + r.color + ';">' + r.name + ' ' + sInfo.name + ' Lv.' + item.level + '</span></div>' +
         '<span style="font-size:10px;color:#94a3b8;">已裝備</span>' +
       '</div>' +
-      '<div style="display:flex;flex-direction:column;gap:3px;">' +
-        formatSingleStat('⚔️ 攻擊', st.atk) +
-        formatSingleStat('❤️ 生命', st.maxHp) +
-        formatSingleStat('🛡️ 防禦', st.def) +
-        formatSingleStat('💥 暴擊', st.crit, true) +
-        formatSingleStat('💨 移速', st.speed) +
+      '<div style="display:flex;flex-direction:column;gap:4px;">' +
+        formatSingleStat('攻擊', st.atk) +
+        formatSingleStat('生命', st.maxHp) +
+        formatSingleStat('防禦', st.def) +
+        formatSingleStat('暴擊', st.crit, true) +
+        formatSingleStat('移速', st.speed) +
       '</div>' +
       renderAffixList(item.affixes, null, null) +
       '<div class="compare-actions">' +
-        '<button class="btn-secondary" onclick="doUnequipSlot(\'' + slot + '\')">⬇️ 卸下至背包</button>' +
+        '<button class="btn-secondary" onclick="doUnequipSlot(\'' + slot + '\')">卸下至背包</button>' +
       '</div>';
   }
 
@@ -124,9 +124,10 @@
     const modal = $('gear-detail-modal');
     const card = $('gear-detail-card');
 
+    const closeSvg = '<svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
     if (sel && sel.source === 'equipped' && player.equipment[sel.slot]) {
       card.innerHTML =
-        '<div class="modal-head"><div class="modal-title">🔎 已裝備詳情</div><button class="close-btn" onclick="closeGearDetailModal()">✕</button></div>' +
+        '<div class="modal-head"><div class="modal-title">已裝備詳情</div><button class="close-btn" onclick="closeGearDetailModal()" aria-label="關閉">' + closeSvg + '</button></div>' +
         renderEquippedDetail(player.equipment[sel.slot], sel.slot);
       modal.classList.add('open');
       return;
@@ -147,23 +148,23 @@
             '<div class="detail-header">' +
               '<div class="detail-title" style="color:' + r.color + ';">' + invItem.ico + ' ' + invItem.name +
                 ' <span class="detail-badge" style="color:' + r.color + ';">' + r.name + ' ' + sInfo.name + ' Lv.' + invItem.level + '</span></div>' +
-              '<span style="font-size:10px;color:#fde047;font-weight:800;">售價 ' + invItem.sellPrice + 'G</span>' +
+              '<span class="num" style="font-size:11px;color:var(--accent);font-weight:700;">售價 ' + invItem.sellPrice + 'G</span>' +
             '</div>' +
-            '<div style="display:flex;flex-direction:column;gap:3px;">' +
-              formatSingleStat('⚔️ 攻擊', is.atk) +
-              formatSingleStat('❤️ 生命', is.maxHp) +
-              formatSingleStat('🛡️ 防禦', is.def) +
-              formatSingleStat('💥 暴擊', is.crit, true) +
-              formatSingleStat('💨 移速', is.speed) +
+            '<div style="display:flex;flex-direction:column;gap:4px;">' +
+              formatSingleStat('攻擊', is.atk) +
+              formatSingleStat('生命', is.maxHp) +
+              formatSingleStat('防禦', is.def) +
+              formatSingleStat('暴擊', is.crit, true) +
+              formatSingleStat('移速', is.speed) +
             '</div>' +
             renderAffixList(invItem.affixes, null, null) +
             '<div class="compare-actions">' +
-              '<button class="btn-primary" onclick="doEquipGear(\'' + invItem.id + '\', false)">✅ 裝備</button>' +
-              '<button class="btn-danger" onclick="doSellGear(\'' + invItem.id + '\')">🗑️ 賣出 (+' + invItem.sellPrice + 'G)</button>' +
+              '<button class="btn-primary" onclick="doEquipGear(\'' + invItem.id + '\', false)">裝備</button>' +
+              '<button class="btn-danger" onclick="doSellGear(\'' + invItem.id + '\')">賣出 (+' + invItem.sellPrice + 'G)</button>' +
             '</div>';
         }
         card.innerHTML =
-          '<div class="modal-head"><div class="modal-title">' + (curItem ? '⚖️ 裝備數值比對' : '🔎 裝備詳情') + '</div><button class="close-btn" onclick="closeGearDetailModal()">✕</button></div>' +
+          '<div class="modal-head"><div class="modal-title">' + (curItem ? '裝備數值比對' : '裝備詳情') + '</div><button class="close-btn" onclick="closeGearDetailModal()" aria-label="關閉">' + closeSvg + '</button></div>' +
           bodyHtml;
         modal.classList.add('open');
         return;
@@ -212,12 +213,12 @@
       (bonus > 0 ? '<span class="s-bonus">+' + bonus + (suffix || '') + '</span>' : '') + '</span></div>';
 
     $('gear-stats-list').innerHTML =
-      mkStat('⚔️ 攻擊', player.atk, bAtk) +
-      mkStat('❤️ 生命', player.maxHp, bHp) +
-      mkStat('🛡️ 防禦', player.def, bDef) +
-      mkStat('💥 暴擊', Math.round(player.critChance * 100), bCrit, '%') +
-      mkStat('💨 移速', player.speed, bSpd) +
-      '<div class="stat-line"><span class="s-lbl">💰 金幣</span><span class="s-val" style="color:#fde047;">' + player.gold + '</span></div>';
+      mkStat('攻擊', player.atk, bAtk) +
+      mkStat('生命', player.maxHp, bHp) +
+      mkStat('防禦', player.def, bDef) +
+      mkStat('暴擊', Math.round(player.critChance * 100), bCrit, '%') +
+      mkStat('移速', player.speed, bSpd) +
+      '<div class="stat-line"><span class="s-lbl">金幣</span><span class="s-val" style="color:var(--accent);">' + player.gold + '</span></div>';
 
     // 3. 右側：背包分類頁籤
     const filter = st.gearFilter || 'all';
@@ -229,9 +230,9 @@
     };
     const tabs = [
       { key: 'all', label: '全部 (' + counts.all + ')' },
-      { key: 'weapon', label: '⚔️武器 (' + counts.weapon + ')' },
-      { key: 'armor', label: '🛡️護甲 (' + counts.armor + ')' },
-      { key: 'accessory', label: '💍飾品 (' + counts.accessory + ')' }
+      { key: 'weapon', label: '武器 (' + counts.weapon + ')' },
+      { key: 'armor', label: '護甲 (' + counts.armor + ')' },
+      { key: 'accessory', label: '飾品 (' + counts.accessory + ')' }
     ];
     $('bag-filter-tabs').innerHTML = tabs.map(t =>
       '<button class="bag-tab' + (filter === t.key ? ' active' : '') + '" onclick="setBagFilter(\'' + t.key + '\')">' + t.label + '</button>'
@@ -244,18 +245,18 @@
     const btnCommon = $('sell-common-btn');
     if (btnCommon) {
       btnCommon.disabled = commonCnt === 0;
-      btnCommon.textContent = commonCnt > 0 ? ('💰 賣白裝(' + commonCnt + ')') : '💰 賣白裝';
+      btnCommon.textContent = commonCnt > 0 ? ('賣白裝 (' + commonCnt + ')') : '賣白裝';
     }
     const btnLowRare = $('sell-low-rare-btn');
     if (btnLowRare) {
       btnLowRare.disabled = lowRareCnt === 0;
-      btnLowRare.textContent = lowRareCnt > 0 ? ('💰 賣低等藍(' + lowRareCnt + ')') : '💰 賣低等藍裝';
+      btnLowRare.textContent = lowRareCnt > 0 ? ('賣低等藍 (' + lowRareCnt + ')') : '賣低等藍裝';
     }
     const filtered = filter === 'all' ? player.inventory : player.inventory.filter(it => it.slot === filter);
     const gridEl = $('gear-inv-grid');
     if (filtered.length === 0) {
       gridEl.innerHTML = '<div class="inv-empty-msg">' +
-        (player.inventory.length === 0 ? '背包目前為空，擊敗精英怪、開寶箱或找鐵匠購買裝備！' : '此分類目前沒有裝備') +
+        (player.inventory.length === 0 ? '背包目前為空，擊敗精英怪、開寶箱或找鐵匠購買裝備。' : '此分類目前沒有裝備。') +
         '</div>';
     } else {
       gridEl.innerHTML = filtered.map(it => {

@@ -6,11 +6,14 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <meta name="app-version" content="v1.1.0" />
-  <title>微光島冒險 (Glimmer Isle RPG) v1.1.0</title>
-  <link rel="stylesheet" href="css/base.css?v=1.1.0" />
-  <link rel="stylesheet" href="css/hud.css?v=1.1.0" />
-  <link rel="stylesheet" href="css/modals.css?v=1.1.0" />
+  <meta name="app-version" content="v1.2.0" />
+  <title>微光島冒險 (Glimmer Isle RPG) v1.2.0</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" />
+  <link rel="stylesheet" href="css/base.css?v=1.2.0" />
+  <link rel="stylesheet" href="css/hud.css?v=1.2.0" />
+  <link rel="stylesheet" href="css/modals.css?v=1.2.0" />
 </head>
 <body>
   <canvas id="gameCanvas"></canvas>
@@ -27,50 +30,74 @@
           <div id="hud-hp-bar" class="bar-fill hp-fill" style="width:100%;"></div>
           <div id="hud-hp-txt" class="bar-text">100 / 100</div>
         </div>
-        <div class="bar-wrap" style="height:7px;">
+        <div class="bar-wrap bar-wrap-exp">
           <div id="hud-exp-bar" class="bar-fill exp-fill" style="width:0%;"></div>
         </div>
         <div class="stats-mini">
-          <span class="stat-pill">⚔️<span id="hud-atk">18</span></span>
-          <span class="stat-pill">💰<span id="hud-gold">40</span></span>
-          <span class="stat-pill">🧪<span id="hud-pot-sum">6</span></span>
-          <span class="stat-pill">📦<span id="hud-chest-cnt">0</span></span>
+          <span class="stat-pill" title="攻擊力">
+            <svg class="ui-ico" viewBox="0 0 24 24"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/></svg>
+            <span id="hud-atk">18</span>
+          </span>
+          <span class="stat-pill" title="金幣">
+            <svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v8"/><path d="M9.5 10.5c0-1.1 1.1-2 2.5-2s2.5.9 2.5 2-1.1 1.5-2.5 1.5-2.5.4-2.5 1.5 1.1 2 2.5 2 2.5-.9 2.5-2"/></svg>
+            <span id="hud-gold">40</span>
+          </span>
+          <span class="stat-pill" title="藥水總數">
+            <svg class="ui-ico" viewBox="0 0 24 24"><path d="M10 2v6.3L4.8 18.2A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-2.8L14 8.3V2"/><path d="M8.5 2h7"/><path d="M7 15h10"/></svg>
+            <span id="hud-pot-sum">6</span>
+          </span>
+          <span class="stat-pill" title="已開啟寶箱">
+            <svg class="ui-ico" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+            <span id="hud-chest-cnt">0</span>
+          </span>
         </div>
       </div>
-      <div id="quest-pill" class="glass">🧭 探索微光島：削韌破防並擊敗精英小隊</div>
+      <div id="quest-pill" class="glass">探索微光島：削韌破防並擊敗精英小隊</div>
     </div>
 
     <div id="hud-right">
-      <div id="minimap-box" class="glass" onclick="openWorldMap()" title="點擊開啟世界全圖 (M)">
+      <div id="minimap-box" class="glass" onclick="openWorldMap()" title="開啟世界全圖 (M)">
         <canvas id="minimapCanvas" width="160" height="160"></canvas>
       </div>
       <div class="mini-btns">
-        <button class="icon-btn" onclick="openGearModal()" title="裝備與背包 (B/I)">🎒<span id="gear-dot" class="sp-dot"></span></button>
-        <button class="icon-btn" onclick="openSkillModal()" title="技能樹 (T)">✨<span id="sp-dot" class="sp-dot">2</span></button>
-        <button class="icon-btn" onclick="toggleMinimap()" title="折疊小地圖">🗺️</button>
-        <button class="icon-btn" onclick="openHelpModal()" title="指南與存檔設定">📖</button>
-        <button id="mute-btn" class="icon-btn" onclick="toggleMute()" title="音效開關">🔊</button>
+        <button class="icon-btn" onclick="openGearModal()" title="裝備與背包 (B)" aria-label="裝備與背包">
+          <svg class="ui-ico" viewBox="0 0 24 24"><path d="M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M8 21v-5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v5"/><path d="M8 10h8"/></svg>
+          <span id="gear-dot" class="sp-dot"></span>
+        </button>
+        <button class="icon-btn" onclick="openSkillModal()" title="元素技能樹 (T)" aria-label="元素技能樹">
+          <svg class="ui-ico" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span id="sp-dot" class="sp-dot">2</span>
+        </button>
+        <button class="icon-btn" onclick="toggleMinimap()" title="顯示或隱藏小地圖" aria-label="切換小地圖">
+          <svg class="ui-ico" viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+        </button>
+        <button class="icon-btn" onclick="openHelpModal()" title="指南與設定" aria-label="指南與設定">
+          <svg class="ui-ico" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+        </button>
+        <button id="mute-btn" class="icon-btn" onclick="toggleMute()" title="切換音效" aria-label="切換音效">
+          <svg class="ui-ico" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
       </div>
     </div>
   </div>
 
-  <!-- Boss 專屬血條與架勢條（靠近區域首領時顯示） -->
+  <!-- Boss 專屬血條與架勢條 -->
   <div id="boss-hud" class="glass">
-    <div id="boss-hud-name" class="boss-hud-name">👑 區域首領</div>
-    <div class="bar-wrap" style="height:12px;margin-bottom:3px;">
+    <div id="boss-hud-name" class="boss-hud-name">區域首領</div>
+    <div class="bar-wrap" style="height:12px;margin-bottom:4px;">
       <div id="boss-hp-bar" class="bar-fill hp-fill" style="width:100%;"></div>
       <div id="boss-hp-txt" class="bar-text">500 / 500</div>
     </div>
-    <div class="bar-wrap" style="height:5px;margin-bottom:0;">
+    <div class="bar-wrap" style="height:4px;margin-bottom:0;">
       <div id="boss-poise-bar" class="bar-fill poise-fill" style="width:100%;"></div>
     </div>
   </div>
 
-  <!-- Toast 與自檢膠囊 -->
+  <!-- Toast 與自檢通知 -->
   <div id="toast-box"></div>
   <div id="selftest-pill"></div>
 
-  <!-- 左半畫面動態虛擬搖桿感應區（點擊任意處即生成搖桿並拖曳移動） -->
+  <!-- 左半畫面動態虛擬搖桿感應區 -->
   <div id="joy-area">
     <div id="joy-zone"><div id="joy-knob"></div></div>
   </div>
@@ -80,159 +107,190 @@
     <div id="action-cluster">
       <div class="skill-row">
         <button id="skill-btn-0" class="act-btn btn-skill" onclick="bufferOrCastSkill(0)">
+          <span class="btn-key">1</span>
           <span id="skill-ico-0" class="ico">🌀</span><span id="skill-lbl-0" class="lbl">旋風斬</span>
           <div id="skill-cd-0" class="cd-mask"></div>
         </button>
         <button id="skill-btn-1" class="act-btn btn-skill empty" onclick="bufferOrCastSkill(1)">
+          <span class="btn-key">2</span>
           <span id="skill-ico-1" class="ico">＋</span><span id="skill-lbl-1" class="lbl">技能2</span>
           <div id="skill-cd-1" class="cd-mask"></div>
         </button>
         <button id="skill-btn-2" class="act-btn btn-skill empty" onclick="bufferOrCastSkill(2)">
+          <span class="btn-key">3</span>
           <span id="skill-ico-2" class="ico">＋</span><span id="skill-lbl-2" class="lbl">技能3</span>
           <div id="skill-cd-2" class="cd-mask"></div>
         </button>
       </div>
       <div class="main-row">
         <button id="dodge-btn" class="act-btn btn-dodge" onclick="bufferOrDodge()" title="閃避衝刺 (Shift)">
-          <span class="ico">💨</span><span class="lbl">閃避</span>
+          <span class="btn-key">⇧</span>
+          <span class="ico"><svg class="ui-ico ui-ico-lg" viewBox="0 0 24 24"><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/></svg></span>
+          <span class="lbl">閃避</span>
           <div id="dodge-cd" class="cd-mask"></div>
         </button>
-        <button id="main-act-btn" class="act-btn btn-main-atk" onclick="bufferOrMainAction()" title="連擊普攻/對話 (Space/J)">
-          <span id="main-act-ico" class="ico">⚔️</span><span id="main-act-lbl" class="lbl">攻擊</span>
+        <button id="main-act-btn" class="act-btn btn-main-atk" onclick="bufferOrMainAction()" title="連擊普攻與互動 (Space / J)">
+          <span class="btn-key">J</span>
+          <span id="main-act-ico" class="ico"><svg class="ui-ico ui-ico-lg" viewBox="0 0 24 24"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/></svg></span>
+          <span id="main-act-lbl" class="lbl">攻擊</span>
         </button>
       </div>
     </div>
 
     <div id="potion-bar">
-      <button id="pot-btn-0" class="pot-btn" onclick="useEquippedPotion(0)" title="藥水1 (Q)">
+      <button id="pot-btn-0" class="pot-btn" onclick="useEquippedPotion(0)" title="藥水 1 (Q)">
         <span id="pot-ico-0">🧪</span><span id="pot-cnt-0" class="pot-cnt">3</span>
       </button>
-      <button id="pot-btn-1" class="pot-btn" onclick="useEquippedPotion(1)" title="藥水2 (E)">
+      <button id="pot-btn-1" class="pot-btn" onclick="useEquippedPotion(1)" title="藥水 2 (E)">
         <span id="pot-ico-1">💨</span><span id="pot-cnt-1" class="pot-cnt">2</span>
       </button>
-      <button class="pot-cfg" onclick="openPotionModal()" title="配置藥水">⚙</button>
+      <button class="pot-cfg" onclick="openPotionModal()" title="配置藥水" aria-label="配置藥水">
+        <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+      </button>
     </div>
   </div>
 
-  <!-- 1. 指南、無障礙與存檔匯出入彈窗 -->
-  <div id="help-modal" class="modal">
-    <div class="modal-card glass">
+  <!-- 1. 指南、無障礙與存檔設定彈窗 -->
+  <div id="help-modal" class="modal" onclick="if(event.target===this) closeAllModals()">
+    <div class="modal-card">
       <div class="modal-head">
-        <div class="modal-title">📖 戰鬥深度指南 & 設定 (v1.1.0)</div>
-        <button class="close-btn" onclick="closeAllModals()">✕</button>
+        <div class="modal-title">冒險指南與設定 <span class="title-meta">v1.2.0</span></div>
+        <button class="close-btn" onclick="closeAllModals()" aria-label="關閉">
+          <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
-      <div style="display:flex;flex-direction:column;gap:6px;">
+      <div style="display:flex;flex-direction:column;gap:8px;">
         <label class="a11y-row">
-          <span>📳 螢幕震動（Trauma 平方曲線）</span>
+          <span>螢幕震動（命中與受擊回饋）</span>
           <input id="opt-shake" type="checkbox" onchange="setA11y('screenShake', this.checked)" />
         </label>
         <label class="a11y-row">
-          <span>🌙 減少閃光與動態（弱化白閃/微震/形變）</span>
+          <span>減少閃光與動態（弱化受擊閃白與微震）</span>
           <input id="opt-reduced" type="checkbox" onchange="setA11y('reducedMotion', this.checked)" />
         </label>
       </div>
-      <div style="font-size:11.5px;line-height:1.55;color:#cbd5e1;background:rgba(255,255,255,0.05);padding:9px;border-radius:10px;">
-        <div><b>⚠️ 前搖預警與閃避：</b>敵人出招前有紅圈扇形/圓形或紅線聚能預警，抓準時機按 <b>💨閃避（Shift）</b> 可獲得 0.22s 無敵幀！</div>
-        <div><b>🛡️ 架勢條與破防硬直：</b>重擊（普攻第3段）與主動技能可大幅削減<b>坦克/精英/Boss</b>的金色架勢條；歸零觸發 <b>1.8s 破防硬直（+40% 易傷）</b>，結束後補滿架勢並啟動 2.2s 銀白霸體保護。</div>
-        <div><b>👥 五大敵人職能：</b>🛡️雜兵、⚡高速群聚、🏰重甲坦克、🎯遠程狙擊、👑增益隊長（金色光環提供護盾與加速，優先擊破！）。</div>
-        <div><b>🎒 裝備詞條與流派連攜：</b>擊敗精英怪、開寶箱或向鐵匠購買精良以上裝備，附帶與火／冰／雷聯動的特殊詞條；可在村莊營火旁的<b>🎯傷害測試木樁</b>即時測試單擊傷害與近 5 秒 DPS！</div>
-        <div><b>⌨️ 快捷鍵：</b>WASD 移動｜Space/J 連擊與對話｜Shift 閃避｜1/2/3 技能｜Q/E 藥水｜B/I 裝備背包｜T 技能樹｜M 世界全圖。</div>
+      <div class="guide-block">
+        <div><b>前搖預警與閃避</b>：敵人出招前會出現紅色範圍或聚能線，抓準時機按 <span class="keycap">Shift</span> 閃避可獲得 0.22 秒無敵幀。</div>
+        <div><b>架勢條與破防</b>：普攻第 3 段重擊與技能可削減坦克、精英與首領的金色架勢條；歸零觸發 1.8 秒破防硬直（+40% 易傷）。</div>
+        <div><b>裝備與木樁測試</b>：精良以上裝備附帶元素連攜詞條，可在村莊營火旁的傷害測試木樁即時檢視單擊傷害與近 5 秒 DPS。</div>
+        <div><b>鍵盤操作</b>：<span class="keycap">WASD</span> 移動 <span class="keycap">Space</span>/<span class="keycap">J</span> 攻擊與對話 <span class="keycap">Shift</span> 閃避 <span class="keycap">1</span>–<span class="keycap">3</span> 技能 <span class="keycap">Q</span>/<span class="keycap">E</span> 藥水 <span class="keycap">B</span> 背包 <span class="keycap">T</span> 技能樹 <span class="keycap">M</span> 地圖</div>
       </div>
-      <div style="display:flex;flex-direction:column;gap:5px;">
-        <div style="font-size:11px;color:#94a3b8;">存檔備份（匯出/匯入 JSON 字串）：</div>
-        <textarea id="save-io-area" placeholder="點擊「匯出存檔」產生備份字串，或貼上字串後按「匯入存檔」..."></textarea>
-        <div style="display:flex;gap:6px;">
-          <button class="btn-secondary" style="flex:1;" onclick="exportSaveString()">📤 匯出存檔</button>
-          <button class="btn-secondary" style="flex:1;" onclick="importSaveString()">📥 匯入存檔</button>
-          <button class="btn-danger" onclick="resetSaveConfirm()">🔄 重置</button>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div class="field-caption">存檔備份（匯出或匯入 JSON 字串）</div>
+        <textarea id="save-io-area" placeholder="貼上備份字串，或先點選匯出存檔"></textarea>
+        <div style="display:flex;gap:8px;">
+          <button class="btn-secondary" style="flex:1;" onclick="exportSaveString()">匯出存檔</button>
+          <button class="btn-secondary" style="flex:1;" onclick="importSaveString()">匯入存檔</button>
+          <button class="btn-danger" onclick="resetSaveConfirm()">重置進度</button>
         </div>
       </div>
-      <button class="btn-primary" onclick="closeAllModals()">繼續冒險</button>
+      <button class="btn-primary" onclick="closeAllModals()">返回微光島</button>
     </div>
   </div>
 
   <!-- 2. 主軸分支質變技能樹彈窗 -->
-  <div id="skill-modal" class="modal">
-    <div class="modal-card glass">
+  <div id="skill-modal" class="modal" onclick="if(event.target===this) closeAllModals()">
+    <div class="modal-card">
       <div class="modal-head">
-        <div class="modal-title">✨ 元素技能樹（剩餘 SP：<span id="modal-sp">0</span>）</div>
-        <button class="close-btn" onclick="closeAllModals()">✕</button>
+        <div class="modal-title">元素技能樹 <span class="title-meta">剩餘 SP：<span id="modal-sp">0</span></span></div>
+        <button class="close-btn" onclick="closeAllModals()" aria-label="關閉">
+          <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
-      <div class="tab-row" style="flex-wrap:wrap;">
-        <button id="tab-flame" class="tab-btn active" style="flex:1 1 30%;" onclick="switchSkillTab('flame')">🔥 烈焰</button>
-        <button id="tab-frost" class="tab-btn" style="flex:1 1 30%;" onclick="switchSkillTab('frost')">❄️ 寒冰</button>
-        <button id="tab-lightning" class="tab-btn" style="flex:1 1 30%;" onclick="switchSkillTab('lightning')">⚡ 雷霆</button>
-        <button id="tab-wind" class="tab-btn" style="flex:1 1 30%;" onclick="switchSkillTab('wind')">🌪️ 疾風</button>
-        <button id="tab-poison" class="tab-btn" style="flex:1 1 30%;" onclick="switchSkillTab('poison')">☠️ 劇毒</button>
-        <button id="tab-earth" class="tab-btn" style="flex:1 1 30%;" onclick="switchSkillTab('earth')">🪨 大地</button>
+      <div class="tab-row">
+        <button id="tab-flame" class="tab-btn active" onclick="switchSkillTab('flame')"><span class="elem-dot" style="background:#f97316;"></span>烈焰</button>
+        <button id="tab-frost" class="tab-btn" onclick="switchSkillTab('frost')"><span class="elem-dot" style="background:#7dd3fc;"></span>寒冰</button>
+        <button id="tab-lightning" class="tab-btn" onclick="switchSkillTab('lightning')"><span class="elem-dot" style="background:#eab308;"></span>雷霆</button>
+        <button id="tab-wind" class="tab-btn" onclick="switchSkillTab('wind')"><span class="elem-dot" style="background:#2dd4bf;"></span>疾風</button>
+        <button id="tab-poison" class="tab-btn" onclick="switchSkillTab('poison')"><span class="elem-dot" style="background:#4ade80;"></span>劇毒</button>
+        <button id="tab-earth" class="tab-btn" onclick="switchSkillTab('earth')"><span class="elem-dot" style="background:#a8a29e;"></span>大地</button>
       </div>
-      <div style="font-size:10px;color:#94a3b8;background:rgba(255,255,255,0.04);padding:5px 7px;border-radius:8px;line-height:1.45;">
-        💡 <b>元素連攜</b>：凍結+劈砍=💎碎冰｜毒池+火=☠️🔥爆燃(近距自傷)｜石柱+重擊=🪨💥碎柱緩速｜石柱+雷/火=避雷/熔岩柱｜龍捲+元素=染色擴散
+      <div class="skill-tip-bar">
+        <b>元素連攜</b>：凍結＋劈砍＝碎冰｜毒池＋火＝爆燃（近距自傷）｜石柱＋重擊＝碎柱緩速｜石柱＋火／雷＝熔岩／避雷柱｜龍捲＋元素＝染色擴散
       </div>
       <div id="skill-tree-content" class="tree-box"></div>
-      <div style="font-size:11px;color:#94a3b8;">點選下方技能槽配置主動技能（點擊槽位可循環切換已解鎖技能）：</div>
+      <div class="field-caption">點選技能槽循環切換已解鎖的主動技能</div>
       <div id="skill-slot-bar" class="slot-row"></div>
       <div style="display:flex;gap:8px;">
-        <button class="btn-danger" onclick="resetSkillTree()">♻️ 免費重置天賦</button>
+        <button class="btn-danger" onclick="resetSkillTree()">免費重置天賦</button>
         <button class="btn-primary" onclick="closeAllModals()">完成</button>
       </div>
     </div>
   </div>
 
   <!-- 3. NPC 對話與商店彈窗 -->
-  <div id="dialog-modal" class="modal">
-    <div class="modal-card glass">
+  <div id="dialog-modal" class="modal" onclick="if(event.target===this) closeAllModals()">
+    <div class="modal-card">
       <div class="modal-head">
-        <div id="dialog-title" class="modal-title">💬 NPC</div>
-        <button class="close-btn" onclick="closeAllModals()">✕</button>
+        <div id="dialog-title" class="modal-title">營地旅人</div>
+        <button class="close-btn" onclick="closeAllModals()" aria-label="關閉">
+          <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
-      <div id="dialog-body" style="font-size:13px;line-height:1.6;color:#e2e8f0;"></div>
-      <div id="dialog-actions" style="display:flex;flex-direction:column;gap:7px;"></div>
+      <div id="dialog-body" style="font-size:13px;line-height:1.6;color:var(--text-secondary);"></div>
+      <div id="dialog-actions" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </div>
 
   <!-- 4. 藥水裝備配置彈窗 -->
-  <div id="potion-modal" class="modal">
-    <div class="modal-card glass">
+  <div id="potion-modal" class="modal" onclick="if(event.target===this) closeAllModals()">
+    <div class="modal-card">
       <div class="modal-head">
-        <div class="modal-title">🧪 藥水快捷欄配置</div>
-        <button class="close-btn" onclick="closeAllModals()">✕</button>
+        <div class="modal-title">藥水快捷欄配置</div>
+        <button class="close-btn" onclick="closeAllModals()" aria-label="關閉">
+          <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
-      <div id="potion-list" style="display:flex;flex-direction:column;gap:7px;"></div>
+      <div id="potion-list" style="display:flex;flex-direction:column;gap:8px;"></div>
       <button class="btn-primary" onclick="closeAllModals()">完成</button>
     </div>
   </div>
 
   <!-- 5. 已探索世界全圖彈窗 -->
   <div id="map-modal" class="modal" onclick="if(event.target===this) closeAllModals()">
-    <div class="modal-card glass map-modal-card">
+    <div class="modal-card map-modal-card">
       <div class="modal-head">
-        <div class="modal-title">🗺️ 世界全圖（可拖曳／雙指或滾輪縮放）</div>
-        <button class="close-btn" onclick="closeAllModals()">✕</button>
+        <div class="modal-title">微光島全圖 <span class="title-meta">拖曳移動・滾輪或雙指縮放</span></div>
+        <button class="close-btn" onclick="closeAllModals()" aria-label="關閉">
+          <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <canvas id="worldMapCanvas"></canvas>
-      <div id="waypoint-bar" style="display:flex;flex-wrap:wrap;gap:4px;"></div>
-      <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#cbd5e1;gap:6px;">
-        <span>📍你 🔮傳送點 🟣寶箱 💀首領</span>
-        <div style="display:flex;gap:5px;">
-          <button class="close-btn" onclick="centerWorldMap()" title="回到我的位置">📍</button>
-          <button class="close-btn" onclick="zoomWorldMap(1.3)" title="放大">＋</button>
-          <button class="close-btn" onclick="zoomWorldMap(0.77)" title="縮小">－</button>
+      <div id="waypoint-bar" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+      <div class="map-footer">
+        <div class="map-legend">
+          <span class="legend-item"><span class="legend-dot" style="background:#fde047;"></span>目前位置</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#38bdf8;"></span>據點傳送</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#c084fc;"></span>寶箱</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#ef4444;"></span>首領</span>
+        </div>
+        <div style="display:flex;gap:4px;">
+          <button class="close-btn" onclick="centerWorldMap()" title="回到我的位置" aria-label="回到我的位置">
+            <svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
+          </button>
+          <button class="close-btn" onclick="zoomWorldMap(1.3)" title="放大" aria-label="放大">
+            <svg class="ui-ico" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <button class="close-btn" onclick="zoomWorldMap(0.77)" title="縮小" aria-label="縮小">
+            <svg class="ui-ico" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 6. 裝備欄、角色屬性與背包彈窗（左：上已裝備+下狀態｜右：背包網格） -->
+  <!-- 6. 裝備欄、角色屬性與背包彈窗 -->
   <div id="gear-modal" class="modal" onclick="if(event.target===this) closeAllModals()">
-    <div class="modal-card glass gear-modal-card">
+    <div class="modal-card gear-modal-card">
       <div class="modal-head">
-        <div class="modal-title">🎒 角色裝備與背包</div>
-        <button class="close-btn" onclick="closeAllModals()">✕</button>
+        <div class="modal-title">裝備與背包</div>
+        <button class="close-btn" onclick="closeAllModals()" aria-label="關閉">
+          <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
 
       <div class="gear-main-layout">
-        <!-- 左欄：上方已裝備（橫排3格） + 下方角色狀態 -->
+        <!-- 左欄：上方已裝備（橫排 3 格）+ 下方角色狀態 -->
         <div class="gear-left-col">
           <div class="gear-equipped-col">
             <div class="section-label">已裝備</div>
@@ -244,13 +302,13 @@
           </div>
         </div>
 
-        <!-- 右欄：背包分類與純圖示格子 -->
+        <!-- 右欄：背包分類與圖示格子 -->
         <div class="gear-bag-panel">
           <div class="bag-header">
             <span class="section-label">背包 <span id="inv-count" class="bag-count">0 / 24</span></span>
             <div class="bag-quick-btns">
-              <button id="sell-common-btn" class="bag-quick-btn" onclick="doSellAllCommon()" title="賣出背包中所有普通(白)裝">💰 賣白裝</button>
-              <button id="sell-low-rare-btn" class="bag-quick-btn" onclick="doSellLowRare()" title="賣出比自身等級低 2 級以上的精良(藍)裝">💰 賣低等藍裝</button>
+              <button id="sell-common-btn" class="bag-quick-btn" onclick="doSellAllCommon()" title="賣出背包中所有普通裝">賣白裝</button>
+              <button id="sell-low-rare-btn" class="bag-quick-btn" onclick="doSellLowRare()" title="賣出比自身等級低 2 級以上的精良裝">賣低等藍裝</button>
             </div>
           </div>
           <div id="bag-filter-tabs" class="bag-tabs"></div>
@@ -260,35 +318,35 @@
     </div>
   </div>
 
-  <!-- 7. 裝備詳情與數值比對獨立彈窗（點擊外部遮罩即可關閉） -->
+  <!-- 7. 裝備詳情與數值比對獨立彈窗 -->
   <div id="gear-detail-modal" class="modal modal-top" onclick="if(event.target===this) closeGearDetailModal()">
-    <div id="gear-detail-card" class="modal-card glass gear-detail-card"></div>
+    <div id="gear-detail-card" class="modal-card gear-detail-card"></div>
   </div>
 
-  <!-- 模組化腳本（使用經典 script 載入順序 + 版本號防快取，支援雙擊 index.html 直接執行） -->
-  <script src="js/config.js?v=1.1.0"></script>
-  <script src="js/data/potions.js?v=1.1.0"></script>
-  <script src="js/data/skills.js?v=1.1.0"></script>
-  <script src="js/data/enemies.js?v=1.1.0"></script>
-  <script src="js/data/bosses.js?v=1.1.0"></script>
-  <script src="js/data/equipment.js?v=1.1.0"></script>
-  <script src="js/core/state.js?v=1.1.0"></script>
-  <script src="js/core/noise.js?v=1.1.0"></script>
-  <script src="js/core/audio.js?v=1.1.0"></script>
-  <script src="js/core/input.js?v=1.1.0"></script>
-  <script src="js/core/save.js?v=1.1.0"></script>
-  <script src="js/world/worldMapData.js?v=1.1.0"></script>
-  <script src="js/world/terrain.js?v=1.1.0"></script>
-  <script src="js/world/world.js?v=1.1.0"></script>
-  <script src="js/systems/vfx.js?v=1.1.0"></script>
-  <script src="js/systems/equipment.js?v=1.1.0"></script>
-  <script src="js/systems/reactions.js?v=1.1.0"></script>
-  <script src="js/systems/combat.js?v=1.1.0"></script>
-  <script src="js/systems/update.js?v=1.1.0"></script>
-  <script src="js/systems/render.js?v=1.1.0"></script>
-  <script src="js/ui/hud.js?v=1.1.0"></script>
-  <script src="js/ui/gearModal.js?v=1.1.0"></script>
-  <script src="js/ui/modals.js?v=1.1.0"></script>
-  <script src="js/main.js?v=1.1.0"></script>
+  <!-- 模組化腳本（經典 script 載入順序，支援雙擊 index.html 直接離線執行） -->
+  <script src="js/config.js?v=1.2.0"></script>
+  <script src="js/data/potions.js?v=1.2.0"></script>
+  <script src="js/data/skills.js?v=1.2.0"></script>
+  <script src="js/data/enemies.js?v=1.2.0"></script>
+  <script src="js/data/bosses.js?v=1.2.0"></script>
+  <script src="js/data/equipment.js?v=1.2.0"></script>
+  <script src="js/core/state.js?v=1.2.0"></script>
+  <script src="js/core/noise.js?v=1.2.0"></script>
+  <script src="js/core/audio.js?v=1.2.0"></script>
+  <script src="js/core/input.js?v=1.2.0"></script>
+  <script src="js/core/save.js?v=1.2.0"></script>
+  <script src="js/world/worldMapData.js?v=1.2.0"></script>
+  <script src="js/world/terrain.js?v=1.2.0"></script>
+  <script src="js/world/world.js?v=1.2.0"></script>
+  <script src="js/systems/vfx.js?v=1.2.0"></script>
+  <script src="js/systems/equipment.js?v=1.2.0"></script>
+  <script src="js/systems/reactions.js?v=1.2.0"></script>
+  <script src="js/systems/combat.js?v=1.2.0"></script>
+  <script src="js/systems/update.js?v=1.2.0"></script>
+  <script src="js/systems/render.js?v=1.2.0"></script>
+  <script src="js/ui/hud.js?v=1.2.0"></script>
+  <script src="js/ui/gearModal.js?v=1.2.0"></script>
+  <script src="js/ui/modals.js?v=1.2.0"></script>
+  <script src="js/main.js?v=1.2.0"></script>
 </body>
 </html>

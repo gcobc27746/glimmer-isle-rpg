@@ -91,15 +91,27 @@
       }
     }
 
-    // 智慧主鈕切換
+    // 智慧主鈕切換（以 SVG 線條圖示呈現，僅於模式變更時更新 DOM）
     const near = combat.getNearbyInteractable();
     const mb = $('main-act-btn');
-    if (near && near.type === 'npc') {
-      mb.className = 'act-btn btn-main-talk'; $('main-act-ico').textContent = '💬'; $('main-act-lbl').textContent = '對話';
-    } else if (near && near.type === 'chest') {
-      mb.className = 'act-btn btn-main-chest'; $('main-act-ico').textContent = '📦'; $('main-act-lbl').textContent = '開啟';
-    } else {
-      mb.className = 'act-btn btn-main-atk'; $('main-act-ico').textContent = '⚔️';
+    const actMode = near ? near.type : 'atk';
+    if (mb.dataset.mode !== actMode) {
+      mb.dataset.mode = actMode;
+      const icoEl = $('main-act-ico');
+      if (actMode === 'npc') {
+        mb.className = 'act-btn btn-main-talk';
+        icoEl.innerHTML = '<svg class="ui-ico ui-ico-lg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+        $('main-act-lbl').textContent = '對話';
+      } else if (actMode === 'chest') {
+        mb.className = 'act-btn btn-main-chest';
+        icoEl.innerHTML = '<svg class="ui-ico ui-ico-lg" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>';
+        $('main-act-lbl').textContent = '開啟';
+      } else {
+        mb.className = 'act-btn btn-main-atk';
+        icoEl.innerHTML = '<svg class="ui-ico ui-ico-lg" viewBox="0 0 24 24"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/></svg>';
+      }
+    }
+    if (actMode === 'atk') {
       $('main-act-lbl').textContent = player.comboStep === 2 ? '重擊3段' : '攻擊';
     }
 
