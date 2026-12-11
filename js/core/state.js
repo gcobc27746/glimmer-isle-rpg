@@ -89,6 +89,7 @@
     settlementCache: new Map(),
 
     particles: [],
+    pixelBursts: [],
     floatingTexts: [],
     projectiles: [],
     shockwaves: [],

@@ -16,8 +16,8 @@
 
 .modal-card {
   width: 100%;
-  max-width: 448px;
-  max-height: 86vh;
+  max-width: 496px;
+  max-height: 90vh;
   overflow-y: auto;
   padding: 16px;
   border-radius: var(--radius-xl);
@@ -147,9 +147,26 @@
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 6px;
   transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.tab-btn-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tab-pts {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.tab-pts.has-pts {
+  color: var(--accent);
 }
 
 .tab-btn:hover {
@@ -176,15 +193,168 @@
   color: var(--text-secondary);
   background: var(--bg-deep);
   border: 1px solid var(--border-hair);
-  border-left: 2px solid var(--accent-border);
+  border-left: 3px solid var(--accent);
   padding: 8px 12px;
   border-radius: var(--radius-md);
-  line-height: 1.55;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.skill-tip-bar b {
+.combo-bar-head {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.combo-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.combo-pill {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.node-core {
+  width: 86%;
+}
+
+.node-head-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.node-ico {
+  display: inline-flex;
+  align-items: center;
+}
+
+.node-ico .ui-ico {
+  width: 15px;
+  height: 15px;
+}
+
+.node-cd {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-deep);
+  border: 1px solid var(--border-hair);
+  color: var(--text-muted);
+}
+
+.quick-equip-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-hair);
+}
+
+.qe-lbl {
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+.qe-btn {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.qe-btn:hover {
+  background: var(--bg-hover);
   color: var(--text-primary);
+}
+
+.qe-btn.equipped {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
   font-weight: 700;
+}
+
+.tree-tier-mutex {
+  align-items: stretch;
+  gap: 6px;
+}
+
+.tree-tier-mutex .node-card {
+  flex: 1;
+  width: auto;
+}
+
+.mutex-pill {
+  align-self: center;
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mutex-locked-tag {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-deep);
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.slot-chip {
+  flex: 1;
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  border-bottom: 2px solid var(--slot-col, transparent);
+  background: var(--bg-raised);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+.slot-svg {
+  display: inline-flex;
+  align-items: center;
+}
+
+.slot-svg .ui-ico {
+  width: 14px;
+  height: 14px;
 }
 
 .tree-box {

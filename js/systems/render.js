@@ -456,95 +456,67 @@
       }
     }));
 
-    // 4. 場地特效（毒池、龍捲風、雷雲/電漿、焦土、蒸氣霧）、大地石柱與震波
+    // 4. PixelFX 場地特效（毒池、調色盤染色龍捲、焦土、蒸氣霧、雷雲/電漿）與像素大地石柱
+    const pfx = RPG.pixelfx;
+    const animF4 = Math.floor(st.gameTime * 8) % 4;
+    const animF3 = Math.floor(st.gameTime * 6) % 3;
+
     st.hazards.forEach(h => {
-      if (h.type === 'poison_pool') {
-        ctx.fillStyle = 'rgba(22, 163, 74, 0.34)';
-        ctx.strokeStyle = 'rgba(74, 222, 128, 0.72)';
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        // 冒泡毒氣視覺
-        ctx.fillStyle = 'rgba(134, 239, 172, 0.55)';
-        for (let b = 0; b < 4; b++) {
-          const ba = b * 1.6 + st.gameTime * 1.4;
-          const br = h.r * (0.25 + (b % 3) * 0.22);
-          ctx.beginPath(); ctx.arc(h.x + Math.cos(ba) * br, h.y + Math.sin(ba) * br, 3 + Math.sin(st.gameTime * 5 + b) * 2, 0, Math.PI * 2); ctx.fill();
-        }
-      } else if (h.type === 'tornado') {
-        const col = h.color || '#5eead4';
-        ctx.fillStyle = col + '22';
-        ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill();
-        // 雙層旋轉氣旋環
-        ctx.strokeStyle = col;
-        for (let ring = 0; ring < 3; ring++) {
-          const rr = h.r * (0.35 + ring * 0.28);
-          const sa = st.gameTime * (7 - ring) + ring * 2.1;
-          ctx.lineWidth = 4 - ring;
-          ctx.beginPath(); ctx.arc(h.x, h.y, rr, sa, sa + Math.PI * 1.35); ctx.stroke();
-        }
-      } else if (h.type === 'steam_fog') {
-        ctx.fillStyle = 'rgba(226, 232, 240, 0.24)';
-        ctx.strokeStyle = 'rgba(241, 245, 249, 0.45)';
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      } else if (h.type === 'fire_zone') {
-        ctx.fillStyle = 'rgba(234, 88, 12, 0.30)';
-        ctx.strokeStyle = 'rgba(251, 146, 60, 0.72)';
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      } else if (h.type === 'storm') {
-        ctx.fillStyle = h.plasma ? 'rgba(217, 70, 239, 0.28)' : 'rgba(250, 204, 21, 0.22)';
-        ctx.strokeStyle = h.plasma ? '#e879f9' : '#fde047';
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (pfx && h.type === 'poison_pool') {
+        const frames = pfx.getHazardFrames('poison_pool');
+        pfx.drawPixelSprite(ctx, frames[animF4], h.x, h.y, (h.r * 2) / 34, 0, 0.92, '#4ade80', h.r * 0.85);
+      } else if (pfx && h.type === 'tornado') {
+        const frames = pfx.getTornadoFrames(h.dyedElement || 'wind');
+        const glowMap = { flame: '#f97316', frost: '#38bdf8', lightning: '#fde047', poison: '#4ade80' };
+        pfx.drawPixelSprite(ctx, frames[animF4], h.x, h.y, (h.r * 2) / 34, 0, 0.94, glowMap[h.dyedElement] || '#2dd4bf', h.r * 0.9);
+      } else if (pfx && h.type === 'fire_zone') {
+        const frames = pfx.getHazardFrames('fire_zone');
+        pfx.drawPixelSprite(ctx, frames[animF4], h.x, h.y, (h.r * 2) / 34, 0, 0.9, '#f97316', h.r * 0.8);
+      } else if (pfx && h.type === 'steam_fog') {
+        const frames = pfx.getHazardFrames('steam_fog');
+        pfx.drawPixelSprite(ctx, frames[animF4], h.x, h.y, (h.r * 2) / 34, 0, 0.78);
+      } else if (pfx && h.type === 'storm') {
+        const frames = pfx.getHazardFrames(h.plasma ? 'plasma' : 'storm');
+        pfx.drawPixelSprite(ctx, frames[animF4], h.x, h.y, (h.r * 2) / 34, 0, 0.88, h.plasma ? '#e879f9' : '#fde047', h.r * 0.85);
       } else {
         ctx.fillStyle = h.type === 'meteor' ? 'rgba(249,115,22,0.28)' : 'rgba(56,189,248,0.25)';
         ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill();
       }
     });
 
-    // 大地石柱（實體阻隔＋熔岩噴柱／避雷晶柱差異化外觀）
+    // 像素大地石柱（立體像素岩塊＋熔岩／避雷雙態核心，零 Emoji）
     st.pillars.forEach(pl => {
       const blinking = pl.life < 1.5 && Math.floor(st.gameTime * 10) % 2 === 0;
       ctx.save();
       ctx.translate(pl.x, pl.y);
       ctx.globalAlpha = blinking ? 0.55 : 1;
-      // 陰影
-      ctx.fillStyle = 'rgba(0,0,0,0.32)';
-      ctx.beginPath(); ctx.ellipse(4, pl.r * 0.55, pl.r * 1.05, pl.r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
-      // 八角石柱本體
-      ctx.fillStyle = pl.mode === 'magma' ? '#7c2d12' : (pl.mode === 'tesla' ? '#1e3a8a' : '#57534e');
-      ctx.strokeStyle = pl.mode === 'magma' ? '#fb923c' : (pl.mode === 'tesla' ? '#fde047' : '#d6d3d1');
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      for (let k = 0; k < 8; k++) {
-        const a = (Math.PI / 4) * k + Math.PI / 8;
-        const px = Math.cos(a) * pl.r, py = Math.sin(a) * pl.r;
-        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-      }
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      // 柱頂狀態核心
-      if (pl.mode === 'magma') {
-        ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.arc(0, 0, pl.r * 0.48, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(0, 0, pl.r * 0.24, 0, Math.PI * 2); ctx.fill();
-      } else if (pl.mode === 'tesla') {
-        ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(0, 0, pl.r * 0.45, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(0, 0, pl.r * 0.72 + Math.sin(st.gameTime * 16) * 2, 0, Math.PI * 2); ctx.stroke();
-      } else {
-        ctx.font = '15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('🪨', 0, 1);
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.beginPath(); ctx.ellipse(4, pl.r * 0.62, pl.r * 1.05, pl.r * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+      if (pfx) {
+        const pFrames = pfx.getPillarFrames(pl.mode || 'rock');
+        const gCol = pl.mode === 'magma' ? '#f97316' : (pl.mode === 'tesla' ? '#fde047' : null);
+        pfx.drawPixelSprite(ctx, pFrames[animF3], 0, 0, (pl.r * 2.2) / 16, 0, 1, gCol, pl.r * 1.6);
       }
       // 剩餘時效細環
-      ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(0, 0, pl.r + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, pl.life / pl.maxLife)); ctx.stroke();
+      ctx.strokeStyle = 'rgba(239,233,222,0.45)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, pl.r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, pl.life / pl.maxLife)); ctx.stroke();
       ctx.restore();
     });
     ctx.globalAlpha = 1;
 
+    // PixelFX 多影格像素爆發（毒爆／碎冰／超載／超導／火球／碎柱）
+    if (pfx && st.pixelBursts) {
+      st.pixelBursts.forEach(b => {
+        const frames = pfx.getBurstFrames(b.kind);
+        const prog = 1 - Math.max(0, b.life / b.maxLife);
+        const fIdx = Math.min(frames.length - 1, Math.floor(prog * frames.length));
+        pfx.drawPixelSprite(ctx, frames[fIdx], b.x, b.y, b.scale, 0, 1, b.glowColor, b.scale * 16);
+      });
+    }
+
     st.shockwaves.forEach(s => {
-      ctx.globalAlpha = Math.max(0, s.life / s.maxLife);
-      ctx.strokeStyle = s.color; ctx.lineWidth = s.lw;
+      ctx.globalAlpha = Math.max(0, s.life / s.maxLife) * 0.55;
+      ctx.strokeStyle = s.color; ctx.lineWidth = Math.max(2, s.lw * 0.65);
       ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.stroke();
     });
     ctx.globalAlpha = 1;
@@ -672,11 +644,16 @@
         ctx.fillStyle = '#7dd3fc'; ctx.beginPath(); ctx.arc(player.x + Math.cos(a) * 68, player.y + Math.sin(a) * 68, 7, 0, Math.PI * 2); ctx.fill();
       }
     }
-    if (player.spinTimer > 0) { ctx.strokeStyle = 'rgba(56,189,248,0.85)'; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(player.x, player.y, 72, st.gameTime * 20, st.gameTime * 20 + Math.PI * 1.4); ctx.stroke(); }
-    if (player.atkTimer > 0) {
-      ctx.strokeStyle = player.comboStep === 3 ? 'rgba(251,146,60,0.95)' : 'rgba(254,240,138,0.9)';
-      ctx.lineWidth = player.comboStep === 3 ? 8 : 6;
-      ctx.beginPath(); ctx.arc(player.x, player.y, player.comboStep === 3 ? 56 : 46, player.slashAngle - 0.95, player.slashAngle + 0.95); ctx.stroke();
+    if (player.spinTimer > 0 && pfx) {
+      const wFrames = pfx.getWhirlwindFrames();
+      pfx.drawPixelSprite(ctx, wFrames[Math.floor(st.gameTime * 18) % 4], player.x, player.y, 4.2, 0, 0.92, '#38bdf8', 78);
+    }
+    if (player.atkTimer > 0 && pfx) {
+      const isH = player.comboStep === 3;
+      const sFrames = pfx.getSlashFrames(isH);
+      const sProg = 1 - Math.max(0, player.atkTimer / 0.16);
+      const sIdx = Math.min(2, Math.floor(sProg * 3));
+      pfx.drawPixelSprite(ctx, sFrames[sIdx], player.x, player.y, isH ? 3.8 : 3.4, player.slashAngle, 1, isH ? '#f97316' : '#fde047', isH ? 62 : 48);
     }
 
     ctx.save();
@@ -689,29 +666,41 @@
     ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(player.dirX * 4, player.dirY * 4, 9, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    // 7. 投射物、閃電、粒子與等寬描邊跳字
-    st.projectiles.forEach(p => { ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); });
-    st.bolts.forEach(b => { ctx.strokeStyle = b.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke(); });
+    // 7. PixelFX 像素彈體、階梯落雷、方形像素粒子與等寬描邊跳字
+    st.projectiles.forEach(p => {
+      if (pfx) {
+        const ang = Math.atan2(p.vy || 0, p.vx || 1);
+        let kind = 'enemy';
+        let gCol = null;
+        if (p.fromPlayer) {
+          if (p.element === 'flame') { kind = 'fireball'; gCol = '#f97316'; }
+          else if (p.element === 'frost') { kind = 'ice'; gCol = '#38bdf8'; }
+          else if (p.element === 'wind') { kind = 'wind'; gCol = '#2dd4bf'; }
+          else if (p.element === 'poison') { kind = 'poison'; gCol = '#4ade80'; }
+          else { kind = 'physical'; gCol = '#fde047'; }
+        }
+        const pFrames = pfx.getProjectileFrames(kind);
+        const fIdx = Math.floor(st.gameTime * 14) % pFrames.length;
+        const sc = kind === 'enemy' ? Math.max(1.5, p.r / 5.5) : 2.1;
+        pfx.drawPixelSprite(ctx, pFrames[fIdx], p.x, p.y, sc, ang, 1, gCol, p.r * 2.6);
+      } else {
+        ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      }
+    });
+    st.bolts.forEach(b => {
+      if (pfx) pfx.drawPixelBolt(ctx, b);
+      else { ctx.strokeStyle = b.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke(); }
+    });
     st.particles.forEach(p => {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
       ctx.fillStyle = p.color;
-      if (p.shape === 'ice' || p.shape === 'rock' || p.shape === 'shard') {
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate((p.rot || 0) + (1 - p.life / p.maxLife) * 4);
-        ctx.beginPath();
-        ctx.moveTo(0, -p.r * 1.3); ctx.lineTo(p.r * 0.85, 0); ctx.lineTo(0, p.r * 1.1); ctx.lineTo(-p.r * 0.85, 0);
-        ctx.closePath(); ctx.fill();
-        ctx.restore();
-      } else if (p.star) {
-        ctx.beginPath();
-        for (let k = 0; k < 8; k++) {
-          const r = k % 2 === 0 ? p.r * 1.4 : p.r * 0.45, a = (Math.PI / 4) * k;
-          if (k === 0) ctx.moveTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
-          else ctx.lineTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
-        }
-        ctx.closePath(); ctx.fill();
-      } else { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
+      const sz = Math.max(3, Math.round(p.r * 1.45));
+      if (p.star) {
+        ctx.fillRect(Math.round(p.x - sz * 1.1), Math.round(p.y - 1.5), Math.round(sz * 2.2), 3);
+        ctx.fillRect(Math.round(p.x - 1.5), Math.round(p.y - sz * 1.1), 3, Math.round(sz * 2.2));
+      } else {
+        ctx.fillRect(Math.round(p.x - sz / 2), Math.round(p.y - sz / 2), sz, sz);
+      }
     });
     ctx.globalAlpha = 1;
 

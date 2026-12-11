@@ -53,7 +53,16 @@
       const sk = player.equippedSkills[i], btn = $('skill-btn-' + i);
       const m = sk ? RPG.skills.getSkillMeta(sk) : null;
       btn.classList.toggle('empty', !m);
-      $('skill-ico-' + i).textContent = m ? m.ico : '＋';
+      const icoEl = $('skill-ico-' + i);
+      if (m) {
+        btn.style.setProperty('--elem-col', m.color);
+        icoEl.style.color = m.color;
+        icoEl.innerHTML = m.svg;
+      } else {
+        btn.style.removeProperty('--elem-col');
+        icoEl.style.color = '';
+        icoEl.textContent = '＋';
+      }
       $('skill-lbl-' + i).textContent = m ? m.name : '技能' + (i + 1);
     }
   };

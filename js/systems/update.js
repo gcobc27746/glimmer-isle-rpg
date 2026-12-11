@@ -115,20 +115,53 @@
       $('main-act-lbl').textContent = player.comboStep === 2 ? '重擊3段' : '攻擊';
     }
 
-    // 技能與閃避冷卻更新
-    for (let i = 0; i < 3; i++) {
-      const sk = player.equippedSkills[i], mask = $('skill-cd-' + i);
-      const cd = sk ? (player.cds[sk] || 0) : 0;
-      mask.classList.toggle('show', cd > 0);
-      if (cd > 0) mask.textContent = cd.toFixed(1);
-    }
-    const dMask = $('dodge-cd');
-    dMask.classList.toggle('show', player.cds.dodge > 0);
-    if (player.cds.dodge > 0) dMask.textContent = player.cds.dodge.toFixed(1);
-
     const activeChunks = RPG.world.getActiveChunks(2);
     const enemies = [];
     activeChunks.forEach(ch => ch.enemies.forEach(e => enemies.push(e)));
+
+    // 技能與閃避冷卻更新（含由下往上液態掃描進度與即時連攜就緒提示）
+    let hasPoisonPool = false, hasTornado = false, hasPillar = st.pillars.length > 0;
+    for (let hIdx = 0; hIdx < st.hazards.length; hIdx++) {
+      const ht = st.hazards[hIdx].type;
+      if (ht === 'poison_pool') hasPoisonPool = true;
+      else if (ht === 'tornado' && !st.hazards[hIdx].dyedElement) hasTornado = true;
+    }
+    let nearFrozen = false, nearBurning = false, nearPoisoned = false;
+    for (let eIdx = 0; eIdx < enemies.length; eIdx++) {
+      const ce = enemies[eIdx];
+      if (!ce.alive || Math.hypot(ce.x - player.x, ce.y - player.y) > 280) continue;
+      if (ce.freezeTimer > 0) nearFrozen = true;
+      if (ce.burnTimer > 0) nearBurning = true;
+      if ((ce.poisonTimer || 0) > 0) nearPoisoned = true;
+    }
+
+    for (let i = 0; i < 3; i++) {
+      const sk = player.equippedSkills[i], mask = $('skill-cd-' + i), sBtn = $('skill-btn-' + i);
+      const cd = sk ? (player.cds[sk] || 0) : 0;
+      const meta = sk ? RPG.skills.getSkillMeta(sk) : null;
+      const maxCd = meta ? meta.cd : 4.0;
+      mask.classList.toggle('show', cd > 0);
+      if (cd > 0) {
+        mask.textContent = cd.toFixed(1);
+        mask.style.setProperty('--cd-pct', Math.min(100, Math.round((cd / maxCd) * 100)) + '%');
+      }
+      let comboReady = false;
+      if (sk && cd <= 0) {
+        if (sk === 'flame' && (hasPoisonPool || hasPillar || hasTornado || nearFrozen || nearPoisoned)) comboReady = true;
+        else if (sk === 'lightning' && (hasPillar || hasTornado || nearBurning || nearFrozen || nearPoisoned)) comboReady = true;
+        else if (sk === 'frost' && (hasTornado || nearBurning || nearPoisoned)) comboReady = true;
+        else if (sk === 'wind' && (nearBurning || nearFrozen || nearPoisoned)) comboReady = true;
+        else if (sk === 'whirlwind' && (nearFrozen || hasPillar)) comboReady = true;
+        else if (sk === 'poison' && hasTornado) comboReady = true;
+      }
+      if (sBtn) sBtn.classList.toggle('combo-ready', comboReady);
+    }
+    const dMask = $('dodge-cd');
+    dMask.classList.toggle('show', player.cds.dodge > 0);
+    if (player.cds.dodge > 0) {
+      dMask.textContent = player.cds.dodge.toFixed(1);
+      dMask.style.setProperty('--cd-pct', Math.min(100, Math.round((player.cds.dodge / 0.85) * 100)) + '%');
+    }
 
     // 環身冰刃
     if (player.buffs.iceBlades > 0) {
@@ -325,8 +358,19 @@
       }
 
       if (hit || p.life <= 0) {
+        if (hit && p.fromPlayer && p.element === 'flame' && RPG.pixelfx) {
+          RPG.pixelfx.spawnBurst(p.x, p.y, 'fire_burst', 2.8, '#f97316');
+        }
         if (p.spawnPoolR) spawnPoisonPoolAt(p.x, p.y, p.spawnPoolR);
         st.projectiles.splice(i, 1);
+      }
+    }
+
+    // PixelFX 像素爆發動畫更新
+    if (st.pixelBursts) {
+      for (let i = st.pixelBursts.length - 1; i >= 0; i--) {
+        st.pixelBursts[i].life -= dt;
+        if (st.pixelBursts[i].life <= 0) st.pixelBursts.splice(i, 1);
       }
     }
 

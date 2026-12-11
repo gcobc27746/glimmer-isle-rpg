@@ -20,36 +20,95 @@
     const player = st.player;
     const SKILL_TREES = RPG.data.SKILL_TREES;
 
+    const tab = st.currentSkillTab;
     $('modal-sp').textContent = player.sp;
     ['flame', 'frost', 'lightning', 'wind', 'poison', 'earth'].forEach(t => {
       const el = $('tab-' + t);
-      if (el) el.classList.toggle('active', t === st.currentSkillTab);
+      if (!el) return;
+      el.classList.toggle('active', t === tab);
+      const pts = RPG.skills.getTreePoints(t, player);
+      const ptsEl = el.querySelector('.tab-pts');
+      if (ptsEl) {
+        ptsEl.textContent = pts.spent + '/' + pts.max;
+        ptsEl.classList.toggle('has-pts', pts.spent > 0);
+      }
     });
-    const tree = SKILL_TREES[st.currentSkillTab];
+
+    // 動態「本系連攜」膠囊列
+    const comboEl = $('skill-combo-bar');
+    if (comboEl) {
+      const combos = RPG.skills.getElementCombos(tab);
+      const elemCol = RPG.skills.getSkillColor(tab);
+      comboEl.style.borderLeftColor = elemCol;
+      comboEl.innerHTML =
+        '<div class="combo-bar-head">本系可觸發連攜</div>' +
+        '<div class="combo-pill-row">' +
+        combos.map(c => '<span class="combo-pill" style="color:' + c.color + ';background:' + c.bg + ';">' + c.text + '</span>').join('') +
+        '</div>';
+    }
+
+    const tree = SKILL_TREES[tab];
     const keys = Object.keys(tree.nodes);
     const t1 = keys[0], t2a = keys[1], t2b = keys[2], t3a = keys[3], t3b = keys[4];
-    const mkCard = (id) => {
+    const meta = RPG.skills.getSkillMeta(tab);
+    const coreUnlocked = (player.nodes[t1] || 0) > 0;
+
+    const mkCard = (id, isCore) => {
       const nd = tree.nodes[id], lv = player.nodes[id] || 0;
-      const locked = (nd.req && !(player.nodes[nd.req] > 0)) || (nd.mutex && player.nodes[nd.mutex] > 0);
+      const isMutexBlocked = !!(nd.mutex && (player.nodes[nd.mutex] || 0) > 0);
+      const locked = (nd.req && !(player.nodes[nd.req] > 0)) || isMutexBlocked;
       const cls = lv >= nd.max ? 'maxed' : (lv > 0 ? 'unlocked' : (locked ? 'locked' : ''));
+
+      let extraHtml = '';
+      if (isCore) {
+        const cdBadge = meta ? '<span class="node-cd">CD ' + meta.cd.toFixed(1) + 's</span>' : '';
+        const equipBar = coreUnlocked
+          ? '<div class="quick-equip-row" onclick="event.stopPropagation()">' +
+              '<span class="qe-lbl">裝備至</span>' +
+              [0, 1, 2].map(si => {
+                const eq = player.equippedSkills[si] === tab;
+                return '<button class="qe-btn' + (eq ? ' equipped' : '') + '" onclick="assignSkillToSlot(' + si + ',\'' + tab + '\')">槽' + (si + 1) + (eq ? ' ✓' : '') + '</button>';
+              }).join('') +
+            '</div>'
+          : '';
+        return '<div class="node-card node-core ' + cls + '" onclick="upgradeNode(\'' + id + '\')">' +
+          '<div class="node-head-line">' +
+            '<span class="node-ico" style="color:' + RPG.skills.getSkillColor(tab) + ';">' + RPG.skills.getSkillSvg(tab) + '</span>' +
+            '<span class="node-name">' + nd.name + '</span><span class="node-lv">(' + lv + '/' + nd.max + ')</span>' + cdBadge +
+          '</div>' +
+          '<div class="node-desc">' + nd.desc + '</div>' + equipBar + '</div>';
+      }
+      if (isMutexBlocked) {
+        extraHtml = '<div class="mutex-locked-tag">已選另一分支</div>';
+      }
       return '<div class="node-card ' + cls + '" onclick="upgradeNode(\'' + id + '\')">' +
         '<div class="node-name">' + nd.name + '<span class="node-lv">(' + lv + '/' + nd.max + ')</span></div>' +
-        '<div class="node-desc">' + nd.desc + '</div></div>';
+        '<div class="node-desc">' + nd.desc + '</div>' + extraHtml + '</div>';
     };
+
+    const t2aOn = (player.nodes[t2a] || 0) > 0;
+    const t2bOn = (player.nodes[t2b] || 0) > 0;
+    const t3aOn = (player.nodes[t3a] || 0) > 0;
+    const t3bOn = (player.nodes[t3b] || 0) > 0;
+
     $('skill-tree-content').innerHTML =
-      '<svg class="tree-svg" viewBox="0 0 300 180" preserveAspectRatio="none">' +
-      '<line x1="150" y1="30" x2="75" y2="85" stroke="rgba(239,233,222,0.18)" stroke-width="1.5"/>' +
-      '<line x1="150" y1="30" x2="225" y2="85" stroke="rgba(239,233,222,0.18)" stroke-width="1.5"/>' +
-      '<line x1="75" y1="95" x2="75" y2="150" stroke="rgba(224,164,75,0.42)" stroke-width="1.5"/>' +
-      '<line x1="225" y1="95" x2="225" y2="150" stroke="rgba(224,164,75,0.42)" stroke-width="1.5"/>' +
+      '<svg class="tree-svg" viewBox="0 0 300 190" preserveAspectRatio="none">' +
+      '<line x1="150" y1="36" x2="75" y2="88" stroke="' + (t2aOn ? 'rgba(224,164,75,0.65)' : 'rgba(239,233,222,0.16)') + '" stroke-width="1.6"/>' +
+      '<line x1="150" y1="36" x2="225" y2="88" stroke="' + (t2bOn ? 'rgba(224,164,75,0.65)' : 'rgba(239,233,222,0.16)') + '" stroke-width="1.6"/>' +
+      '<line x1="75" y1="104" x2="75" y2="152" stroke="' + (t3aOn ? 'rgba(224,164,75,0.75)' : 'rgba(239,233,222,0.16)') + '" stroke-width="1.6"/>' +
+      '<line x1="225" y1="104" x2="225" y2="152" stroke="' + (t3bOn ? 'rgba(224,164,75,0.75)' : 'rgba(239,233,222,0.16)') + '" stroke-width="1.6"/>' +
       '</svg><div class="tree-grid">' +
-      '<div class="tree-tier" style="justify-content:center;">' + mkCard(t1) + '</div>' +
-      '<div class="tree-tier">' + mkCard(t2a) + mkCard(t2b) + '</div>' +
-      '<div class="tree-tier">' + mkCard(t3a) + mkCard(t3b) + '</div></div>';
+      '<div class="tree-tier" style="justify-content:center;">' + mkCard(t1, true) + '</div>' +
+      '<div class="tree-tier">' + mkCard(t2a, false) + mkCard(t2b, false) + '</div>' +
+      '<div class="tree-tier tree-tier-mutex">' + mkCard(t3a, false) + '<span class="mutex-pill">二選一</span>' + mkCard(t3b, false) + '</div></div>';
 
     $('skill-slot-bar').innerHTML = player.equippedSkills.map((sk, i) => {
       const m = sk ? RPG.skills.getSkillMeta(sk) : null;
-      return '<button class="slot-chip" onclick="cycleSkillSlot(' + i + ')">槽' + (i + 1) + '：' + (m ? m.ico + m.name : '空(點選)') + '</button>';
+      const col = m ? m.color : 'transparent';
+      return '<button class="slot-chip" style="--slot-col:' + col + ';" onclick="cycleSkillSlot(' + i + ')">' +
+        '<span class="keycap">' + (i + 1) + '</span>' +
+        (m ? '<span class="slot-svg" style="color:' + m.color + ';">' + m.svg + '</span><span>' + m.name + '</span>' : '<span style="color:var(--text-muted);">空槽</span>') +
+      '</button>';
     }).join('');
   }
 
@@ -142,6 +201,20 @@
       if (emptyIdx !== -1) player.equippedSkills[emptyIdx] = st.currentSkillTab;
     }
     RPG.SoundFX.play('levelup');
+    renderSkillModal();
+    RPG.ui.updateHUD();
+    RPG.save.saveGame();
+  };
+
+  window.assignSkillToSlot = function (slotIdx, skillKey) {
+    const player = RPG.state.player;
+    // 若該技能已裝在其他槽位，先交換或清掉避免重複
+    const existIdx = player.equippedSkills.indexOf(skillKey);
+    if (existIdx !== -1 && existIdx !== slotIdx) {
+      player.equippedSkills[existIdx] = player.equippedSkills[slotIdx];
+    }
+    player.equippedSkills[slotIdx] = skillKey;
+    RPG.SoundFX.play('ui');
     renderSkillModal();
     RPG.ui.updateHUD();
     RPG.save.saveGame();

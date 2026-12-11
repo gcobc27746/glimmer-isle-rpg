@@ -82,6 +82,7 @@
     RPG.SoundFX.play('stagger');
     RPG.vfx.addTrauma(0.36);
     RPG.vfx.addShockwave(pillar.x, pillar.y, rad, '#d6d3d1', 7);
+    if (RPG.pixelfx) RPG.pixelfx.spawnBurst(pillar.x, pillar.y, 'rock_shatter', 3.4, '#a8a29e');
     spawnShards(pillar.x, pillar.y, '#a8a29e', 12, 'rock');
     RPG.vfx.spawnFloat(pillar.x, pillar.y - 26, '🪨💥 碎柱濺射!', '#fde68a', { isCrit: true });
 
@@ -105,6 +106,7 @@
     RPG.vfx.addTrauma(0.55);
     RPG.vfx.addShockwave(pool.x, pool.y, rad, '#4ade80', 9);
     RPG.vfx.addShockwave(pool.x, pool.y, rad * 0.7, '#fde047', 5);
+    if (RPG.pixelfx) RPG.pixelfx.spawnBurst(pool.x, pool.y, 'poison_blast', 4.4, '#4ade80');
     RPG.vfx.spawnParticles(pool.x, pool.y, '#4ade80', 22);
     RPG.vfx.spawnFloat(pool.x, pool.y - 28, '☠️🔥 毒氣爆燃!', '#4ade80', { isCrit: true });
 
@@ -202,6 +204,7 @@
       RPG.SoundFX.play('crit');
       RPG.vfx.triggerHitStop(0.085);
       RPG.vfx.addTrauma(0.38);
+      if (RPG.pixelfx) RPG.pixelfx.spawnBurst(e.x, e.y, 'shatter', 3.6, '#38bdf8');
       spawnShards(e.x, e.y, '#bae6fd', 10, 'ice');
       RPG.vfx.spawnFloat(e.x, e.y - e.r - 28, '💎 碎冰斬!', '#7dd3fc', { isCrit: true });
       // 非暴擊固定碎冰段 + 周圍濺射
@@ -225,6 +228,7 @@
       RPG.SoundFX.play('fire');
       RPG.vfx.addTrauma(0.45);
       RPG.vfx.addShockwave(e.x, e.y, 115, '#4ade80', 8);
+      if (RPG.pixelfx) RPG.pixelfx.spawnBurst(e.x, e.y, 'poison_blast', 4.0, '#4ade80');
       RPG.vfx.spawnParticles(e.x, e.y, '#4ade80', 18);
       RPG.vfx.spawnFloat(e.x, e.y - e.r - 28, '☠️🔥 毒氣爆燃!', '#4ade80', { isCrit: true });
       getNearbyEnemies(e.x, e.y, 115).forEach(t => {
@@ -246,6 +250,7 @@
       RPG.vfx.addTrauma(0.42);
       RPG.vfx.addShockwave(e.x, e.y, 110, '#f43f5e', 7);
       RPG.vfx.addShockwave(e.x, e.y, 82, '#fde047', 4);
+      if (RPG.pixelfx) RPG.pixelfx.spawnBurst(e.x, e.y, 'overload', 3.8, '#f97316');
       RPG.vfx.spawnFloat(e.x, e.y - e.r - 28, '💣 超載破防!', '#f43f5e', { isCrit: true });
       getNearbyEnemies(e.x, e.y, 110).forEach(t => {
         const dx = t.x - e.x, dy = t.y - e.y, d = Math.hypot(dx, dy) || 1;
@@ -269,6 +274,7 @@
       e.slowTimer = 0;
       e.superconductTimer = 6.0;
       RPG.vfx.addShockwave(e.x, e.y, 85, '#38bdf8', 5);
+      if (RPG.pixelfx) RPG.pixelfx.spawnBurst(e.x, e.y, 'superconduct', 3.2, '#38bdf8');
       RPG.vfx.spawnFloat(e.x, e.y - e.r - 28, '🧲 超導破甲!', '#7dd3fc', { isCrit: true });
       return { additiveBonus: 0, reacted: 'superconduct' };
     }

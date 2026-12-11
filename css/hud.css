@@ -515,6 +515,45 @@
   border-color: var(--border-strong);
 }
 
+.skill-elem-bar {
+  position: absolute;
+  bottom: 0;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--elem-col, transparent);
+  pointer-events: none;
+}
+
+.btn-skill.empty .skill-elem-bar {
+  display: none;
+}
+
+.combo-tag {
+  display: none;
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--elem-col, var(--accent));
+  color: var(--accent-ink);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1.1;
+  pointer-events: none;
+}
+
+.btn-skill.combo-ready {
+  border-color: var(--elem-col, var(--accent));
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38), inset 0 0 0 1px var(--elem-col, var(--accent));
+}
+
+.btn-skill.combo-ready .combo-tag {
+  display: block;
+}
+
 .btn-skill.empty {
   background: rgba(22, 20, 17, 0.62);
   border-style: dashed;
@@ -569,7 +608,7 @@
 .cd-mask {
   position: absolute;
   inset: 0;
-  background: rgba(17, 16, 14, 0.84);
+  background: linear-gradient(to top, rgba(17, 16, 14, 0.88) var(--cd-pct, 100%), rgba(17, 16, 14, 0.34) var(--cd-pct, 100%));
   display: none;
   align-items: center;
   justify-content: center;
@@ -577,7 +616,8 @@
   font-variant-numeric: tabular-nums;
   font-size: 13px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--text-primary);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 }
 
 .cd-mask.show { display: flex; }
