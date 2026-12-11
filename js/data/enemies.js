@@ -182,6 +182,8 @@
       atkCd: 0.7, knockX: 0, knockY: 0, pendingKbX: 0, pendingKbY: 0,
       scaleX: 1, scaleY: 1, hitFlashFrames: 0, hitShakeTimer: 0,
       burnTimer: 0, burnTick: 0, slowTimer: 0, freezeTimer: 0, stunTimer: 0,
+      poisonTimer: 0, poisonTick: 0, superconductTimer: 0, toxicIce: false,
+      reactionCds: {}, ccWindowTimer: 0, ccCount: 0,
       wanderAng: Math.random() * Math.PI * 2, wanderTimer: 1.5
     };
   };
@@ -211,6 +213,8 @@
       atkCd: 99, knockX: 0, knockY: 0, pendingKbX: 0, pendingKbY: 0,
       scaleX: 1, scaleY: 1, hitFlashFrames: 0, hitShakeTimer: 0,
       burnTimer: 0, burnTick: 0, slowTimer: 0, freezeTimer: 0, stunTimer: 0,
+      poisonTimer: 0, poisonTick: 0, superconductTimer: 0, toxicIce: false,
+      reactionCds: {}, ccWindowTimer: 0, ccCount: 0,
       wanderAng: 0, wanderTimer: 99,
       // DPS 統計視窗（近 5 秒滑動平均）
       hitLog: [],

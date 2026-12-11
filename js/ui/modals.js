@@ -21,7 +21,10 @@
     const SKILL_TREES = RPG.data.SKILL_TREES;
 
     $('modal-sp').textContent = player.sp;
-    ['flame', 'frost', 'lightning'].forEach(t => $('tab-' + t).classList.toggle('active', t === st.currentSkillTab));
+    ['flame', 'frost', 'lightning', 'wind', 'poison', 'earth'].forEach(t => {
+      const el = $('tab-' + t);
+      if (el) el.classList.toggle('active', t === st.currentSkillTab);
+    });
     const tree = SKILL_TREES[st.currentSkillTab];
     const keys = Object.keys(tree.nodes);
     const t1 = keys[0], t2a = keys[1], t2b = keys[2], t3a = keys[3], t3b = keys[4];
@@ -148,6 +151,9 @@
     if (player.nodes.f_core > 0) unlocked.push('flame');
     if (player.nodes.i_core > 0) unlocked.push('frost');
     if (player.nodes.l_core > 0) unlocked.push('lightning');
+    if (player.nodes.w_core > 0) unlocked.push('wind');
+    if (player.nodes.p_core > 0) unlocked.push('poison');
+    if (player.nodes.e_core > 0) unlocked.push('earth');
     const cur = player.equippedSkills[slotIdx];
     const next = unlocked[(unlocked.indexOf(cur) + 1) % unlocked.length];
     player.equippedSkills[slotIdx] = next;

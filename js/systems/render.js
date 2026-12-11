@@ -456,11 +456,92 @@
       }
     }));
 
-    // 4. 場地特效與震波
+    // 4. 場地特效（毒池、龍捲風、雷雲/電漿、焦土、蒸氣霧）、大地石柱與震波
     st.hazards.forEach(h => {
-      ctx.fillStyle = h.type === 'meteor' ? 'rgba(249,115,22,0.28)' : (h.type === 'storm' ? 'rgba(250,204,21,0.2)' : 'rgba(56,189,248,0.25)');
-      ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill();
+      if (h.type === 'poison_pool') {
+        ctx.fillStyle = 'rgba(22, 163, 74, 0.34)';
+        ctx.strokeStyle = 'rgba(74, 222, 128, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // 冒泡毒氣視覺
+        ctx.fillStyle = 'rgba(134, 239, 172, 0.55)';
+        for (let b = 0; b < 4; b++) {
+          const ba = b * 1.6 + st.gameTime * 1.4;
+          const br = h.r * (0.25 + (b % 3) * 0.22);
+          ctx.beginPath(); ctx.arc(h.x + Math.cos(ba) * br, h.y + Math.sin(ba) * br, 3 + Math.sin(st.gameTime * 5 + b) * 2, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (h.type === 'tornado') {
+        const col = h.color || '#5eead4';
+        ctx.fillStyle = col + '22';
+        ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill();
+        // 雙層旋轉氣旋環
+        ctx.strokeStyle = col;
+        for (let ring = 0; ring < 3; ring++) {
+          const rr = h.r * (0.35 + ring * 0.28);
+          const sa = st.gameTime * (7 - ring) + ring * 2.1;
+          ctx.lineWidth = 4 - ring;
+          ctx.beginPath(); ctx.arc(h.x, h.y, rr, sa, sa + Math.PI * 1.35); ctx.stroke();
+        }
+      } else if (h.type === 'steam_fog') {
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.24)';
+        ctx.strokeStyle = 'rgba(241, 245, 249, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else if (h.type === 'fire_zone') {
+        ctx.fillStyle = 'rgba(234, 88, 12, 0.30)';
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else if (h.type === 'storm') {
+        ctx.fillStyle = h.plasma ? 'rgba(217, 70, 239, 0.28)' : 'rgba(250, 204, 21, 0.22)';
+        ctx.strokeStyle = h.plasma ? '#e879f9' : '#fde047';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else {
+        ctx.fillStyle = h.type === 'meteor' ? 'rgba(249,115,22,0.28)' : 'rgba(56,189,248,0.25)';
+        ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill();
+      }
     });
+
+    // 大地石柱（實體阻隔＋熔岩噴柱／避雷晶柱差異化外觀）
+    st.pillars.forEach(pl => {
+      const blinking = pl.life < 1.5 && Math.floor(st.gameTime * 10) % 2 === 0;
+      ctx.save();
+      ctx.translate(pl.x, pl.y);
+      ctx.globalAlpha = blinking ? 0.55 : 1;
+      // 陰影
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx.beginPath(); ctx.ellipse(4, pl.r * 0.55, pl.r * 1.05, pl.r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+      // 八角石柱本體
+      ctx.fillStyle = pl.mode === 'magma' ? '#7c2d12' : (pl.mode === 'tesla' ? '#1e3a8a' : '#57534e');
+      ctx.strokeStyle = pl.mode === 'magma' ? '#fb923c' : (pl.mode === 'tesla' ? '#fde047' : '#d6d3d1');
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const a = (Math.PI / 4) * k + Math.PI / 8;
+        const px = Math.cos(a) * pl.r, py = Math.sin(a) * pl.r;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      // 柱頂狀態核心
+      if (pl.mode === 'magma') {
+        ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.arc(0, 0, pl.r * 0.48, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(0, 0, pl.r * 0.24, 0, Math.PI * 2); ctx.fill();
+      } else if (pl.mode === 'tesla') {
+        ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(0, 0, pl.r * 0.45, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, pl.r * 0.72 + Math.sin(st.gameTime * 16) * 2, 0, Math.PI * 2); ctx.stroke();
+      } else {
+        ctx.font = '15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('🪨', 0, 1);
+      }
+      // 剩餘時效細環
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, pl.r + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, pl.life / pl.maxLife)); ctx.stroke();
+      ctx.restore();
+    });
+    ctx.globalAlpha = 1;
+
     st.shockwaves.forEach(s => {
       ctx.globalAlpha = Math.max(0, s.life / s.maxLife);
       ctx.strokeStyle = s.color; ctx.lineWidth = s.lw;
@@ -489,7 +570,24 @@
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(0, 0, e.r + 4, 0, Math.PI * 2); ctx.stroke();
       }
+      // 凍結冰殼與異常狀態標示
+      if (e.freezeTimer > 0) {
+        ctx.fillStyle = e.toxicIce ? 'rgba(74, 222, 128, 0.35)' : 'rgba(186, 230, 253, 0.38)';
+        ctx.strokeStyle = e.toxicIce ? '#4ade80' : '#bae6fd';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(0, 0, e.r + 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
       ctx.restore();
+
+      // 異常狀態迷你標記（燃燒／中毒／超導破甲）
+      let statusIcons = '';
+      if (e.burnTimer > 0) statusIcons += '🔥';
+      if ((e.poisonTimer || 0) > 0) statusIcons += '☠️';
+      if ((e.superconductTimer || 0) > 0) statusIcons += '🛡️↓';
+      if (statusIcons) {
+        ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fef08a';
+        ctx.fillText(statusIcons, e.x, e.y - e.r - (e.staggerTimer > 0 ? 31 : 21));
+      }
 
       // 破防硬直倒數提示
       if (e.staggerTimer > 0) {
@@ -597,7 +695,15 @@
     st.particles.forEach(p => {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
       ctx.fillStyle = p.color;
-      if (p.star) {
+      if (p.shape === 'ice' || p.shape === 'rock' || p.shape === 'shard') {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.rot || 0) + (1 - p.life / p.maxLife) * 4);
+        ctx.beginPath();
+        ctx.moveTo(0, -p.r * 1.3); ctx.lineTo(p.r * 0.85, 0); ctx.lineTo(0, p.r * 1.1); ctx.lineTo(-p.r * 0.85, 0);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      } else if (p.star) {
         ctx.beginPath();
         for (let k = 0; k < 8; k++) {
           const r = k % 2 === 0 ? p.r * 1.4 : p.r * 0.45, a = (Math.PI / 4) * k;

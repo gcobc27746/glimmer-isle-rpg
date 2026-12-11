@@ -42,6 +42,8 @@
       atkCd: 0.9, knockX: 0, knockY: 0, pendingKbX: 0, pendingKbY: 0,
       scaleX: 1, scaleY: 1, hitFlashFrames: 0, hitShakeTimer: 0,
       burnTimer: 0, burnTick: 0, slowTimer: 0, freezeTimer: 0, stunTimer: 0,
+      poisonTimer: 0, poisonTick: 0, superconductTimer: 0, toxicIce: false,
+      reactionCds: {}, ccWindowTimer: 0, ccCount: 0,
       wanderAng: 0, wanderTimer: 2.0,
       patterns: def.patterns.slice(), patternIdx: 0
     };

@@ -128,47 +128,194 @@
       });
     }
 
-    // 場地特效更新
+    // 大地石柱（時效倒數、熔岩噴柱／避雷晶柱自動運作）
+    for (let i = st.pillars.length - 1; i >= 0; i--) {
+      const pl = st.pillars[i];
+      pl.life -= dt;
+      if (pl.mode === 'magma' || pl.mode === 'tesla') {
+        pl.tick -= dt;
+        if (pl.tick <= 0) {
+          if (pl.mode === 'magma') {
+            pl.tick = 1.0;
+            let best = null, bd = 260;
+            enemies.forEach(e => { if (e.alive) { const d = Math.hypot(e.x - pl.x, e.y - pl.y); if (d < bd) { bd = d; best = e; } } });
+            if (best) {
+              const a = Math.atan2(best.y - pl.y, best.x - pl.x);
+              st.projectiles.push({ fromPlayer: true, element: 'flame', isReaction: true, x: pl.x, y: pl.y, vx: Math.cos(a) * 320, vy: Math.sin(a) * 320, r: 8, color: '#f97316', dmg: player.atk * 0.55, poiseDmg: 12, life: 0.9, burn: true });
+            }
+          } else {
+            pl.tick = 0.8;
+            enemies.forEach(e => {
+              if (e.alive && Math.hypot(e.x - pl.x, e.y - pl.y) <= 155) {
+                st.bolts.push({ x1: pl.x, y1: pl.y - 16, x2: e.x, y2: e.y, life: 0.2, color: '#fde047' });
+                if (RPG.reactions) RPG.reactions.applyControlledCC(e, 'stunTimer', 0.3);
+                combat.damageEnemy(e, player.atk * 0.45, '#fde047', { isReaction: true, isProc: true, canCrit: false, prefix: '⚡' });
+              }
+            });
+          }
+        }
+      }
+      if (pl.life <= 0) {
+        if (RPG.reactions) RPG.reactions.spawnShards(pl.x, pl.y, '#94a3b8', 6, 'rock');
+        st.pillars.splice(i, 1);
+      }
+    }
+
+    // 場地特效更新（隕石、絕對零度、雷雲/電漿、毒池、龍捲風、焦土、蒸氣霧）
     for (let i = st.hazards.length - 1; i >= 0; i--) {
       const h = st.hazards[i]; h.life -= dt;
       if ((h.type === 'meteor' || h.type === 'abs_zero') && h.life <= 0) {
-        vfx.addTrauma(0.55); vfx.addShockwave(h.x, h.y, h.r, h.type === 'meteor' ? '#f97316' : '#bae6fd', 9);
-        vfx.spawnParticles(h.x, h.y, h.type === 'meteor' ? '#fb923c' : '#e0f2fe', 24);
-        enemies.forEach(e => { if (e.alive && Math.hypot(e.x - h.x, e.y - h.y) <= h.r + e.r) combat.damageEnemy(e, h.dmg, '#fde047', { isHeavy: true, poiseDmg: h.poiseDmg || 60 }); });
+        const isMet = h.type === 'meteor';
+        vfx.addTrauma(0.55); vfx.addShockwave(h.x, h.y, h.r, isMet ? '#f97316' : '#bae6fd', 9);
+        vfx.spawnParticles(h.x, h.y, isMet ? '#fb923c' : '#e0f2fe', 24);
+        if (RPG.reactions) RPG.reactions.interactWithConstructs(h.x, h.y, h.r, isMet ? 'flame' : 'frost', isMet ? 'heavy' : 'aoe');
+        enemies.forEach(e => {
+          if (e.alive && Math.hypot(e.x - h.x, e.y - h.y) <= h.r + e.r) {
+            combat.damageEnemy(e, h.dmg, '#fde047', { isHeavy: true, element: isMet ? 'flame' : 'frost', actionTag: isMet ? 'heavy' : 'aoe', poiseDmg: h.poiseDmg || 60 });
+          }
+        });
         st.hazards.splice(i, 1);
       } else if (h.type === 'storm') {
         h.tick -= dt;
         if (h.tick <= 0) {
-          h.tick = 0.55;
+          h.tick = h.plasma ? 0.38 : 0.55;
           enemies.forEach(e => {
             if (e.alive && Math.hypot(e.x - h.x, e.y - h.y) <= h.r) {
-              st.bolts.push({ x1: h.x, y1: h.y - 40, x2: e.x, y2: e.y, life: 0.2, color: '#fde047' });
-              combat.damageEnemy(e, h.dmg, '#fde047', { isDot: true, poiseDmg: h.poiseDmg || 25, prefix: '⚡' });
+              st.bolts.push({ x1: h.x, y1: h.y - 40, x2: e.x, y2: e.y, life: 0.2, color: h.plasma ? '#e879f9' : '#fde047' });
+              if (h.plasma) e.burnTimer = Math.max(e.burnTimer, 3.0);
+              combat.damageEnemy(e, h.dmg, h.plasma ? '#e879f9' : '#fde047', { isDot: true, element: 'lightning', poiseDmg: h.poiseDmg || 25, prefix: h.plasma ? '🌩️' : '⚡' });
             }
           });
         }
         if (h.life <= 0) st.hazards.splice(i, 1);
+      } else if (h.type === 'poison_pool') {
+        h.tick -= dt;
+        if (h.tick <= 0) {
+          h.tick = 0.7;
+          enemies.forEach(e => {
+            if (e.alive && Math.hypot(e.x - h.x, e.y - h.y) <= h.r + e.r) {
+              e.poisonTimer = Math.max(e.poisonTimer || 0, 4.5 + (player.nodes.p_a2 || 0) * 1.2);
+              if (player.nodes.p_a2 > 0) e.slowTimer = Math.max(e.slowTimer, 1.5);
+            }
+          });
+        }
+        if (h.life <= 0) st.hazards.splice(i, 1);
+      } else if (h.type === 'tornado') {
+        // 牽引聚怪 + 沾染附近元素染色
+        enemies.forEach(e => {
+          if (!e.alive || e.isDummy) return;
+          const dx = h.x - e.x, dy = h.y - e.y, d = Math.hypot(dx, dy);
+          if (d <= h.r + 35 && d > 12) {
+            const pull = (e.isBoss ? 35 : 135) * dt;
+            RPG.world.moveEnemySafe(e, (dx / d) * pull, (dy / d) * pull);
+          }
+          if (!h.dyedElement && d <= h.r && RPG.reactions) {
+            if (e.burnTimer > 0) RPG.reactions.dyeTornado(h, 'flame');
+            else if (e.freezeTimer > 0 || e.slowTimer > 0) RPG.reactions.dyeTornado(h, 'frost');
+            else if ((e.poisonTimer || 0) > 0) RPG.reactions.dyeTornado(h, 'poison');
+            else if (e.stunTimer > 0) RPG.reactions.dyeTornado(h, 'lightning');
+          }
+        });
+        h.tick -= dt;
+        if (h.tick <= 0) {
+          h.tick = 0.5;
+          enemies.forEach(e => {
+            if (e.alive && Math.hypot(e.x - h.x, e.y - h.y) <= h.r + e.r) {
+              if (h.dyedElement === 'flame') e.burnTimer = Math.max(e.burnTimer, 3.0);
+              else if (h.dyedElement === 'frost') e.slowTimer = Math.max(e.slowTimer, 2.5);
+              else if (h.dyedElement === 'poison') e.poisonTimer = Math.max(e.poisonTimer || 0, 4.0);
+              else if (h.dyedElement === 'lightning') e.stunTimer = Math.max(e.stunTimer, 0.25);
+              combat.damageEnemy(e, h.dmg, h.color || '#5eead4', { isDot: true, element: h.dyedElement || 'wind', poiseDmg: 8, prefix: '🌪️' });
+            }
+          });
+        }
+        if (h.life <= 0) {
+          if (h.isVacuum) {
+            vfx.addShockwave(h.x, h.y, h.r * 1.1, '#5eead4', 7);
+            enemies.forEach(e => {
+              if (e.alive && Math.hypot(e.x - h.x, e.y - h.y) <= h.r) {
+                combat.damageEnemy(e, player.atk * 1.25, '#5eead4', { isReaction: true, isProc: true, canCrit: false, poiseDmg: 38, prefix: '🌀' });
+              }
+            });
+          }
+          st.hazards.splice(i, 1);
+        }
+      } else if (h.type === 'fire_zone') {
+        h.tick -= dt;
+        if (h.tick <= 0) {
+          h.tick = 0.65;
+          enemies.forEach(e => {
+            if (e.alive && Math.hypot(e.x - h.x, e.y - h.y) <= h.r) {
+              combat.damageEnemy(e, h.dmg, '#fb923c', { isDot: true, isReaction: true, isProc: true, canCrit: false, prefix: '🔥' });
+            }
+          });
+        }
+        if (h.life <= 0) st.hazards.splice(i, 1);
+      } else if (h.type === 'steam_fog') {
+        if (h.life <= 0) st.hazards.splice(i, 1);
       }
     }
 
-    // 投射物更新
+    // 投射物更新（含石柱阻擋／轉化與火球引爆毒池）
+    const spawnPoisonPoolAt = (px, py, rad) => {
+      let poolCount = 0, oldestIdx = -1;
+      for (let k = 0; k < st.hazards.length; k++) {
+        if (st.hazards[k].type === 'poison_pool') { poolCount++; if (oldestIdx === -1) oldestIdx = k; }
+      }
+      if (poolCount >= 2 && oldestIdx !== -1) st.hazards.splice(oldestIdx, 1);
+      st.hazards.push({ type: 'poison_pool', x: px, y: py, r: rad || 88, life: 6.0, maxLife: 6.0, tick: 0.1 });
+    };
+
     for (let i = st.projectiles.length - 1; i >= 0; i--) {
       const p = st.projectiles[i];
       p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
       let hit = false;
-      if (p.fromPlayer) {
-        for (let j = 0; j < enemies.length; j++) {
-          const e = enemies[j];
-          if (e.alive && Math.hypot(e.x - p.x, e.y - p.y) <= p.r + e.r) {
-            if (p.burn) e.burnTimer = 3.5;
-            combat.damageEnemy(e, p.dmg, p.color, { isHeavy: true, poiseDmg: p.poiseDmg || 45, kbX: (p.vx / 360) * (p.kb || 150), kbY: (p.vy / 360) * (p.kb || 150) });
-            hit = true; break;
+
+      // 投射物與大地石柱碰撞（敵方彈道被石柱格擋；玩家火球／風刃可轉化或震碎石柱）
+      for (let k = st.pillars.length - 1; k >= 0; k--) {
+        const pl = st.pillars[k];
+        if (Math.hypot(pl.x - p.x, pl.y - p.y) <= p.r + pl.r) {
+          if (p.fromPlayer && RPG.reactions) {
+            RPG.reactions.interactWithConstructs(p.x, p.y, p.r + 12, p.element || 'physical', p.actionTag || 'projectile');
+          } else if (!p.fromPlayer) {
+            vfx.spawnParticles(p.x, p.y, '#cbd5e1', 5);
           }
+          hit = true; break;
         }
-      } else if (Math.hypot(player.x - p.x, player.y - p.y) <= p.r + player.r) {
-        combat.damagePlayer(p.dmg); hit = true;
       }
-      if (hit || p.life <= 0) st.projectiles.splice(i, 1);
+
+      // 玩家火焰／元素投射物飛行中接觸毒池／龍捲／雷雲即觸發交互
+      if (!hit && p.fromPlayer && RPG.reactions && p.element) {
+        const triggered = RPG.reactions.interactWithConstructs(p.x, p.y, p.r + 8, p.element, p.actionTag || 'projectile');
+        if (triggered > 0 && !p.pierce) hit = true;
+      }
+
+      if (!hit) {
+        if (p.fromPlayer) {
+          for (let j = 0; j < enemies.length; j++) {
+            const e = enemies[j];
+            if (e.alive && (!p.hitSet || !p.hitSet.has(e)) && Math.hypot(e.x - p.x, e.y - p.y) <= p.r + e.r) {
+              if (p.burn) e.burnTimer = 3.5;
+              if (p.poison) e.poisonTimer = Math.max(e.poisonTimer || 0, 5.0);
+              combat.damageEnemy(e, p.dmg, p.color, {
+                isHeavy: !p.isReaction, isReaction: !!p.isReaction, isProc: !!p.isReaction,
+                canCrit: !p.isReaction,
+                element: p.element || 'physical', actionTag: p.actionTag || 'projectile',
+                poiseDmg: p.poiseDmg || 35,
+                kbX: (p.vx / 360) * (p.kb || 140), kbY: (p.vy / 360) * (p.kb || 140)
+              });
+              if (p.pierce && p.hitSet) { p.hitSet.add(e); } else { hit = true; break; }
+            }
+          }
+        } else if (Math.hypot(player.x - p.x, player.y - p.y) <= p.r + player.r) {
+          combat.damagePlayer(p.dmg); hit = true;
+        }
+      }
+
+      if (hit || p.life <= 0) {
+        if (p.spawnPoolR) spawnPoisonPoolAt(p.x, p.y, p.spawnPoolR);
+        st.projectiles.splice(i, 1);
+      }
     }
 
     // 計算增益隊長（Leader）光環
@@ -208,7 +355,21 @@
         e.burnTimer -= dt; e.burnTick -= dt;
         if (e.burnTick <= 0) { e.burnTick = 0.85; combat.damageEnemy(e, Math.max(5, player.atk * 0.35), '#fb923c', { isDot: true, prefix: '🔥' }); if (!e.alive) return; }
       }
+      if ((e.poisonTimer || 0) > 0) {
+        e.poisonTimer -= dt; e.poisonTick -= dt;
+        if (e.poisonTick <= 0) {
+          e.poisonTick = 0.80;
+          const pMult = 0.30 + (player.nodes.p_a2 || 0) * 0.10;
+          combat.damageEnemy(e, Math.max(4, player.atk * pMult), '#4ade80', { isDot: true, prefix: '☠️' });
+          if (!e.alive) return;
+        }
+      }
       if (e.slowTimer > 0) e.slowTimer -= dt;
+      if ((e.superconductTimer || 0) > 0) e.superconductTimer = Math.max(0, e.superconductTimer - dt);
+      if ((e.ccWindowTimer || 0) > 0) e.ccWindowTimer = Math.max(0, e.ccWindowTimer - dt);
+      if (e.reactionCds) {
+        Object.keys(e.reactionCds).forEach(rk => { if (e.reactionCds[rk] > 0) e.reactionCds[rk] = Math.max(0, e.reactionCds[rk] - dt); });
+      }
 
       // 破防硬直（Stagger）倒數：結束瞬間自動補滿架勢並啟動 2.2s 霸體反擊保護
       if (e.staggerTimer > 0) {
@@ -243,10 +404,11 @@
         e.knockX *= Math.pow(0.05, dt); e.knockY *= Math.pow(0.05, dt);
       }
 
-      // 若正在執行攻擊前搖預警（Pre-Attack Telegraph）
+      // 若正在執行攻擊前搖預警（Pre-Attack Telegraph；身處蒸氣迷霧內前搖變慢 30%）
       if (e.telegraph) {
         const tg = e.telegraph;
-        tg.timer += dt * (e.buffedByLeader ? 1.2 : 1.0);
+        const inFog = st.hazards.some(h => h.type === 'steam_fog' && Math.hypot(e.x - h.x, e.y - h.y) <= h.r);
+        tg.timer += dt * (e.buffedByLeader ? 1.2 : 1.0) * (inFog ? 0.70 : 1.0);
         // 狙擊線在前搖最後 0.15s 前會追蹤玩家，最後 0.15s 鎖定方向讓玩家閃避
         if ((tg.type === 'line' || tg.type === 'multi_line') && tg.maxTimer - tg.timer > 0.15) {
           tg.ang = Math.atan2(player.y - e.y, player.x - e.x);

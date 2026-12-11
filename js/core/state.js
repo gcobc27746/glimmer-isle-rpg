@@ -31,9 +31,16 @@
       totalKills: 0,
       affixCds: { ember_burst: 0, shatter_cd: 0, cryo_aegis: 0, storm_caller: 0, breaker_surge: 0 },
       openedChests: [],
-      nodes: { f_core:0,f_a2:0,f_a3:0,f_b2:0,f_b3:0, i_core:0,i_a2:0,i_a3:0,i_b2:0,i_b3:0, l_core:0,l_a2:0,l_a3:0,l_b2:0,l_b3:0 },
+      nodes: {
+        f_core:0,f_a2:0,f_a3:0,f_b2:0,f_b3:0,
+        i_core:0,i_a2:0,i_a3:0,i_b2:0,i_b3:0,
+        l_core:0,l_a2:0,l_a3:0,l_b2:0,l_b3:0,
+        w_core:0,w_a2:0,w_a3:0,w_b2:0,w_b3:0,
+        p_core:0,p_a2:0,p_a3:0,p_b2:0,p_b3:0,
+        e_core:0,e_a2:0,e_a3:0,e_b2:0,e_b3:0
+      },
       equippedSkills: ['whirlwind', null, null],
-      cds: { whirlwind: 0, flame: 0, frost: 0, lightning: 0, dodge: 0 },
+      cds: { whirlwind: 0, flame: 0, frost: 0, lightning: 0, wind: 0, poison: 0, earth: 0, dodge: 0 },
       potions: { hp: 3, haste: 2, fury: 1, iron: 0, elixir: 0 },
       equippedPotions: ['hp', 'haste'],
       buffs: { haste: 0, fury: 0, iceBlades: 0, voltOverdrive: 0 },
@@ -86,6 +93,7 @@
     projectiles: [],
     shockwaves: [],
     hazards: [],
+    pillars: [],
     bolts: [],
     afterimages: []
   };

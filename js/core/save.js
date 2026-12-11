@@ -43,7 +43,11 @@
       }
       if (data.player) {
         const dp = data.player;
+        const defaultNodes = RPG.createDefaultPlayer().nodes;
+        const defaultCds = RPG.createDefaultPlayer().cds;
         Object.assign(st.player, dp);
+        st.player.nodes = Object.assign(defaultNodes, dp.nodes || {});
+        st.player.cds = Object.assign(defaultCds, st.player.cds || {});
         // 向下相容舊存檔：若缺少基礎屬性或裝備欄欄位則自動遷移
         if (typeof dp.baseMaxHp !== 'number') st.player.baseMaxHp = dp.maxHp || 100;
         if (typeof dp.baseAtk !== 'number') st.player.baseAtk = dp.atk || 18;

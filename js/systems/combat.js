@@ -44,17 +44,21 @@
     // ① 基礎傷害 + 適度區間浮動（±8%）
     const variance = o.noVariance ? 1.0 : (0.92 + Math.random() * 0.16);
 
-    // ② 加算增傷桶（狂暴藥水、元素共鳴、破防處決歸入同一加算桶，防止指數爆炸）
+    // ①.5 技能交互反應判定（嚴格單擊單反應，增幅歸入加算桶）
+    const reactRes = RPG.reactions ? RPG.reactions.evaluateHitReaction(e, o) : { additiveBonus: 0, reacted: null };
+
+    // ② 加算增傷桶（狂暴藥水、元素共鳴、破防處決、融化反應歸入同一加算桶，防止指數爆炸）
     const activeAffixes = RPG.equipment ? RPG.equipment.getActiveAffixes() : new Set();
     let statusCount = 0;
     if (e.burnTimer > 0) statusCount++;
     if (e.slowTimer > 0) statusCount++;
     if (e.freezeTimer > 0) statusCount++;
     if (e.stunTimer > 0) statusCount++;
+    if ((e.poisonTimer || 0) > 0) statusCount++;
     const hasFusion = activeAffixes.has('elemental_fusion') && (statusCount >= 2 || e.staggerTimer > 0);
     const bonusCrit = hasFusion ? 0.12 : 0;
 
-    let additiveBonus = 0;
+    let additiveBonus = reactRes.additiveBonus || 0;
     if (player.buffs.fury > 0) additiveBonus += 0.35;
     if (hasFusion) additiveBonus += 0.22;
     if (e.staggerTimer > 0 && activeAffixes.has('breaker_surge')) additiveBonus += 0.25;
@@ -65,8 +69,9 @@
     const critMult = isCrit ? 1.60 : 1.0;
     const staggerMult = e.staggerTimer > 0 ? 1.35 : 1.0;
 
-    // ④ 敵方減傷與抗性採「乘算疊加」（杜絕疊出 100% 無敵或負承傷）
-    const takenMult = (1 - (e.defRate || 0)) * (e.buffedByLeader ? 0.72 : 1.0);
+    // ④ 敵方減傷與抗性採「乘算疊加」（超導破甲提供 1.22x 承傷）
+    const supercondMult = (e.superconductTimer || 0) > 0 ? 1.22 : 1.0;
+    const takenMult = (1 - (e.defRate || 0)) * (e.buffedByLeader ? 0.72 : 1.0) * supercondMult;
 
     // ⑤ 最終最低傷害鉗制（1）
     const dmg = Math.max(1, Math.round(rawDmg * variance * additiveMult * critMult * staggerMult * takenMult));
@@ -130,7 +135,16 @@
     }
 
     if (!e.isDummy && e.hp <= 0) {
-      e.alive = false; e.provoked = false; e.telegraph = null;
+      // ☠️ 凝毒冰晶或瘟疫散播死亡時向周圍傳染中毒
+      if (e.toxicIce || ((e.poisonTimer || 0) > 0 && player.nodes.p_a3 > 0)) {
+        vfx.addShockwave(e.x, e.y, 120, '#4ade80', 5);
+        RPG.world.getActiveChunks(2).forEach(ch => ch.enemies.forEach(t => {
+          if (t !== e && t.alive && Math.hypot(t.x - e.x, t.y - e.y) <= 125) {
+            t.poisonTimer = Math.max(t.poisonTimer || 0, 5.0);
+          }
+        }));
+      }
+      e.alive = false; e.provoked = false; e.telegraph = null; e.toxicIce = false;
       e.respawnTimer = e.isBoss ? 90 : (e.isElite ? 35 : 22);
       player.gold += e.gold;
       player.totalKills = (player.totalKills || 0) + 1;
@@ -287,6 +301,12 @@
     const reach = isHeavy3 ? 82 : 68;
     const dmgMult = isHeavy3 ? 1.45 : (player.comboStep === 2 ? 1.12 : 1.0);
     const poiseDmg = isHeavy3 ? 35 : 12;
+    const actTag = isHeavy3 ? 'heavy' : 'slash';
+
+    // 普攻劈砍／重擊可主動震碎面前的大地石柱
+    if (RPG.reactions) {
+      RPG.reactions.interactWithConstructs(player.x + player.dirX * 32, player.y + player.dirY * 32, reach, 'physical', actTag);
+    }
 
     RPG.world.getActiveChunks(1).forEach(ch => ch.enemies.forEach(e => {
       if (!e.alive) return;
@@ -297,6 +317,8 @@
         damageEnemy(e, player.atk * dmgMult, isHeavy3 ? '#fb923c' : '#fef08a', {
           isBasicAttack: true,
           isHeavy: isHeavy3,
+          element: 'physical',
+          actionTag: actTag,
           poiseDmg,
           prefix: isHeavy3 ? '重擊 ' : '',
           kbX: nx * (isHeavy3 ? 210 : 135),
@@ -330,24 +352,26 @@
       const nx = player.x + player.dirX * 45, ny = player.y + player.dirY * 45;
       if (!isBlocked(nx, ny, player.r)) { player.x = nx; player.y = ny; }
       SoundFX.play('heavy_sword'); vfx.addTrauma(0.28); vfx.spawnParticles(player.x, player.y, '#38bdf8', 16);
+      if (RPG.reactions) RPG.reactions.interactWithConstructs(player.x, player.y, 100, 'physical', 'slash');
       enemies.forEach(e => {
         const dx = e.x - player.x, dy = e.y - player.y, d = Math.hypot(dx, dy);
-        if (d <= 100 + e.r) damageEnemy(e, player.atk * 1.85, '#38bdf8', { isHeavy: true, poiseDmg: 48, kbX: (dx / d) * 230, kbY: (dy / d) * 230 });
+        if (d <= 100 + e.r) damageEnemy(e, player.atk * 1.85, '#38bdf8', { isHeavy: true, element: 'physical', actionTag: 'slash', poiseDmg: 48, kbX: (dx / (d || 1)) * 230, kbY: (dy / (d || 1)) * 230 });
       });
     } else if (sk === 'flame') {
       SoundFX.play('fire');
       if (n.f_a3 > 0) {
-        st.hazards.push({ type: 'meteor', x: player.x + player.dirX * 130, y: player.y + player.dirY * 130, r: 108, life: 0.55, maxLife: 0.55, dmg: player.atk * 2.8, poiseDmg: 75 });
+        st.hazards.push({ type: 'meteor', x: player.x + player.dirX * 130, y: player.y + player.dirY * 130, r: 108, life: 0.55, maxLife: 0.55, dmg: player.atk * 2.6, poiseDmg: 70 });
         vfx.spawnFloat(player.x, player.y - 30, '☄️ 隕石天降!', '#fb923c');
       } else if (n.f_b3 > 0) {
         vfx.addShockwave(player.x, player.y, 145, '#f97316', 9); vfx.addTrauma(0.5);
         vfx.spawnParticles(player.x, player.y, '#fb923c', 24);
+        if (RPG.reactions) RPG.reactions.interactWithConstructs(player.x, player.y, 145, 'flame', 'aoe');
         enemies.forEach(e => {
           const dx = e.x - player.x, dy = e.y - player.y, d = Math.hypot(dx, dy);
-          if (d <= 145 + e.r) { e.burnTimer = 4; damageEnemy(e, player.atk * 2.2, '#fb923c', { isHeavy: true, poiseDmg: 65, prefix: '🌋', kbX: (dx / d) * 250, kbY: (dy / d) * 250 }); }
+          if (d <= 145 + e.r) { e.burnTimer = 4; damageEnemy(e, player.atk * 2.0, '#fb923c', { isHeavy: true, element: 'flame', actionTag: 'aoe', poiseDmg: 60, prefix: '🌋', kbX: (dx / (d || 1)) * 240, kbY: (dy / (d || 1)) * 240 }); }
         });
       } else {
-        st.projectiles.push({ fromPlayer: true, x: player.x, y: player.y, vx: player.dirX * 360, vy: player.dirY * 360, r: 11 + n.f_a2 * 3, color: '#f97316', dmg: player.atk * (1.5 + n.f_a2 * 0.3), poiseDmg: 45 + n.f_b2 * 12, life: 1.2, burn: true, kb: 160 + n.f_b2 * 60 });
+        st.projectiles.push({ fromPlayer: true, element: 'flame', actionTag: 'projectile', x: player.x, y: player.y, vx: player.dirX * 370, vy: player.dirY * 370, r: 11 + n.f_a2 * 3, color: '#f97316', dmg: player.atk * (1.45 + n.f_a2 * 0.25), poiseDmg: 42 + n.f_b2 * 10, life: 1.25, burn: true, kb: 150 + n.f_b2 * 50 });
       }
     } else if (sk === 'frost') {
       SoundFX.play('ice');
@@ -357,15 +381,24 @@
         vfx.spawnFloat(player.x, player.y - 30, '💠 環身冰刃!', '#7dd3fc');
       } else if (n.i_b3 > 0) {
         vfx.addShockwave(player.x, player.y, 160, '#7dd3fc', 8);
-        enemies.forEach(e => { if (Math.hypot(e.x - player.x, e.y - player.y) <= 165) e.freezeTimer = 1.6; });
-        st.hazards.push({ type: 'abs_zero', x: player.x, y: player.y, r: 165, life: 0.85, maxLife: 0.85, dmg: player.atk * 2.5, poiseDmg: 70 });
+        if (RPG.reactions) RPG.reactions.interactWithConstructs(player.x, player.y, 160, 'frost', 'aoe');
+        enemies.forEach(e => {
+          if (Math.hypot(e.x - player.x, e.y - player.y) <= 165) {
+            if (RPG.reactions) RPG.reactions.applyControlledCC(e, 'freezeTimer', 1.6);
+            else e.freezeTimer = 1.6;
+          }
+        });
+        st.hazards.push({ type: 'abs_zero', x: player.x, y: player.y, r: 165, life: 0.85, maxLife: 0.85, dmg: player.atk * 2.3, poiseDmg: 65 });
       } else {
         const rad = 115 + n.i_b2 * 22;
         vfx.addShockwave(player.x, player.y, rad, '#38bdf8', 7);
+        if (RPG.reactions) RPG.reactions.interactWithConstructs(player.x, player.y, rad, 'frost', 'aoe');
         enemies.forEach(e => {
-          if (Math.hypot(e.x - player.x, e.y - player.y) <= rad + e.r) {
+          const d = Math.hypot(e.x - player.x, e.y - player.y);
+          if (d <= rad + e.r) {
             e.slowTimer = 3.5;
-            damageEnemy(e, player.atk * (1.35 + n.i_a2 * 0.35), '#7dd3fc', { isHeavy: true, poiseDmg: 45 + n.i_a2 * 10, prefix: '❄️' });
+            if (d <= rad * 0.82 && RPG.reactions) RPG.reactions.applyControlledCC(e, 'freezeTimer', 1.1 + n.i_a2 * 0.3);
+            damageEnemy(e, player.atk * (1.3 + n.i_a2 * 0.3), '#7dd3fc', { isHeavy: true, element: 'frost', actionTag: 'aoe', poiseDmg: 42 + n.i_a2 * 10, prefix: '❄️' });
           }
         });
       }
@@ -373,7 +406,7 @@
       SoundFX.play('thunder');
       if (n.l_b2 > 0) player.buffs.haste = Math.max(player.buffs.haste, 3 + n.l_b2);
       if (n.l_a3 > 0) {
-        st.hazards.push({ type: 'storm', x: player.x + player.dirX * 110, y: player.y + player.dirY * 110, r: 120, life: 4.5, maxLife: 4.5, tick: 0.2, dmg: player.atk * 1.15, poiseDmg: 28 });
+        st.hazards.push({ type: 'storm', x: player.x + player.dirX * 110, y: player.y + player.dirY * 110, r: 120, life: 4.5, maxLife: 4.5, tick: 0.2, dmg: player.atk * 1.1, poiseDmg: 25, plasma: false });
         vfx.spawnFloat(player.x, player.y - 30, '🌩️ 雷雲風暴!', '#fde047');
       } else if (n.l_b3 > 0) {
         const sx = player.x, sy = player.y;
@@ -384,14 +417,16 @@
         }
         player.x = ex; player.y = ey; vfx.applySquashStretch(player, 0.72); vfx.addTrauma(0.38);
         st.bolts.push({ x1: sx, y1: sy, x2: ex, y2: ey, life: 0.3, color: '#fde047' });
+        if (RPG.reactions) RPG.reactions.interactWithConstructs((sx + ex) / 2, (sy + ey) / 2, 130, 'lightning', 'slash');
         enemies.forEach(e => {
           if (Math.hypot(e.x - (sx + ex) / 2, e.y - (sy + ey) / 2) <= 125) {
-            e.stunTimer = 0.8;
-            damageEnemy(e, player.atk * 2.2, '#fde047', { isHeavy: true, poiseDmg: 65, prefix: '⚡' });
+            if (RPG.reactions) RPG.reactions.applyControlledCC(e, 'stunTimer', 0.8);
+            damageEnemy(e, player.atk * 2.0, '#fde047', { isHeavy: true, element: 'lightning', actionTag: 'slash', poiseDmg: 60, prefix: '⚡' });
           }
         });
       } else {
         let curX = player.x, curY = player.y;
+        if (RPG.reactions) RPG.reactions.interactWithConstructs(player.x, player.y, 210, 'lightning', 'aoe');
         const hit = new Set(), maxJumps = 3 + n.l_a2 * 2;
         for (let j = 0; j < maxJumps; j++) {
           let best = null, bd = 220;
@@ -403,11 +438,77 @@
           if (!best) break;
           hit.add(best);
           st.bolts.push({ x1: curX, y1: curY, x2: best.x, y2: best.y, life: 0.25, color: '#fde047' });
-          if (n.l_a2 > 0) best.stunTimer = 0.7;
-          damageEnemy(best, player.atk * 1.4, '#fde047', { isHeavy: true, poiseDmg: 42, prefix: '⚡' });
+          if (n.l_a2 > 0 && RPG.reactions) RPG.reactions.applyControlledCC(best, 'stunTimer', 0.7);
+          damageEnemy(best, player.atk * 1.35, '#fde047', { isHeavy: true, element: 'lightning', actionTag: 'aoe', poiseDmg: 40, prefix: '⚡' });
           curX = best.x; curY = best.y;
         }
       }
+    } else if (sk === 'wind') {
+      SoundFX.play('dodge');
+      if (n.w_b3 > 0) {
+        // 🌬️ 蒼穹風刃：三道貫穿劈砍風刃，強制範圍擴散元素
+        const baseAng = Math.atan2(player.dirY, player.dirX);
+        [-0.26, 0, 0.26].forEach(off => {
+          const a = baseAng + off;
+          st.projectiles.push({ fromPlayer: true, element: 'wind', actionTag: 'slash', pierce: true, x: player.x, y: player.y, vx: Math.cos(a) * 420, vy: Math.sin(a) * 420, r: 15, color: '#5eead4', dmg: player.atk * 1.3, poiseDmg: 28, life: 0.75, hitSet: new Set() });
+        });
+        vfx.spawnFloat(player.x, player.y - 30, '🌬️ 蒼穹風刃!', '#5eead4');
+      } else {
+        // 🌪️ 疾風龍捲 / 🌀 真空風暴（場上最多同時 1 個，可染色 1 次並牽引聚怪）
+        for (let i = st.hazards.length - 1; i >= 0; i--) {
+          if (st.hazards[i].type === 'tornado') st.hazards.splice(i, 1);
+        }
+        const tx = player.x + player.dirX * 115, ty = player.y + player.dirY * 115;
+        const rad = (n.w_a3 > 0 ? 155 : 120) + n.w_a2 * 18;
+        const dur = (n.w_a3 > 0 ? 5.0 : 4.2) + n.w_a2 * 0.5;
+        st.hazards.push({
+          type: 'tornado', x: tx, y: ty, r: rad, life: dur, maxLife: dur,
+          tick: 0.25, dmg: player.atk * 0.35, color: '#5eead4',
+          dyedElement: null, isVacuum: n.w_a3 > 0
+        });
+        vfx.spawnFloat(player.x, player.y - 30, n.w_a3 > 0 ? '🌀 真空風暴!' : '🌪️ 疾風龍捲!', '#5eead4');
+      }
+    } else if (sk === 'poison') {
+      SoundFX.play('ice');
+      const poolRad = 88 + n.p_b2 * 18;
+      if (n.p_b3 > 0) {
+        // 🧪 猛毒連彈：三連發劇毒彈並於落點生成毒池
+        const baseAng = Math.atan2(player.dirY, player.dirX);
+        [-0.24, 0, 0.24].forEach(off => {
+          const a = baseAng + off;
+          st.projectiles.push({ fromPlayer: true, element: 'poison', actionTag: 'projectile', spawnPoolR: poolRad * 0.85, x: player.x, y: player.y, vx: Math.cos(a) * 350, vy: Math.sin(a) * 350, r: 10, color: '#4ade80', dmg: player.atk * 1.0, poiseDmg: 18, life: 0.75, poison: true });
+        });
+        vfx.spawnFloat(player.x, player.y - 30, '🧪 猛毒連彈!', '#4ade80');
+      } else {
+        // ☠️ 劇毒沼池：投擲毒瓶，落地生成持續 6s 毒池（場上最多 2 片）
+        st.projectiles.push({ fromPlayer: true, element: 'poison', actionTag: 'projectile', spawnPoolR: poolRad, x: player.x, y: player.y, vx: player.dirX * 330, vy: player.dirY * 330, r: 12, color: '#22c55e', dmg: player.atk * 0.9, poiseDmg: 20, life: 0.52, poison: true });
+        vfx.spawnFloat(player.x, player.y - 30, '☠️ 劇毒沼池!', '#4ade80');
+      }
+    } else if (sk === 'earth') {
+      SoundFX.play('stagger');
+      vfx.addTrauma(0.32);
+      const bx = player.x + player.dirX * 92, by = player.y + player.dirY * 92;
+      if (n.e_b3 > 0) {
+        // 🪨 雙生晶柱：左右對稱召喚 2 根石柱封鎖路線
+        const px = -player.dirY, py = player.dirX;
+        if (RPG.reactions) {
+          RPG.reactions.spawnPillar(bx + px * 46, by + py * 46, 23);
+          RPG.reactions.spawnPillar(bx - px * 46, by - py * 46, 23);
+        }
+        vfx.spawnFloat(player.x, player.y - 30, '🪨 雙生晶柱!', '#cbd5e1');
+      } else {
+        if (RPG.reactions) RPG.reactions.spawnPillar(bx, by, n.e_a3 > 0 ? 28 : 24);
+        vfx.spawnFloat(player.x, player.y - 30, n.e_a3 > 0 ? '⛰️ 巨岩崩裂!' : '🪨 大地石柱!', '#cbd5e1');
+      }
+      // 召喚瞬間的震地重擊（受 e_b2 與 e_a3 強化）
+      const slamR = n.e_a3 > 0 ? 150 : (85 + n.e_b2 * 22);
+      const slamMult = n.e_a3 > 0 ? 1.85 : (0.95 + n.e_b2 * 0.25);
+      vfx.addShockwave(bx, by, slamR, '#a8a29e', 6);
+      enemies.forEach(e => {
+        if (Math.hypot(e.x - bx, e.y - by) <= slamR + e.r) {
+          damageEnemy(e, player.atk * slamMult, '#d6d3d1', { isHeavy: true, element: 'earth', actionTag: 'heavy', poiseDmg: 45 + n.e_b2 * 12, prefix: '🪨' });
+        }
+      });
     }
     RPG.ui.updateHUD();
   }

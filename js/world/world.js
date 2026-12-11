@@ -193,6 +193,14 @@
 
   function isBlocked(nx, ny, r) {
     if (RPG.terrain && RPG.terrain.isTerrainBlocked(nx, ny, r)) return true;
+    // 大地石柱實體阻隔地形
+    const pillars = RPG.state.pillars;
+    if (pillars && pillars.length > 0) {
+      for (let i = 0; i < pillars.length; i++) {
+        const pl = pillars[i];
+        if (Math.hypot(nx - pl.x, ny - pl.y) < r + pl.r) return true;
+      }
+    }
     const cs = RPG.config.CHUNK_SIZE;
     const cx = Math.floor(nx / cs), cy = Math.floor(ny / cs);
     for (let dx = -1; dx <= 1; dx++) {

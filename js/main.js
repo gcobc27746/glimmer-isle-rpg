@@ -159,10 +159,34 @@
     const starterMob = RPG.enemies.createEnemyByRole(350, 0, 'grunt', 'sq_st', false, false);
     if (starterMob.label !== '草地史萊姆') errs.push('新手主題怪異常');
 
+    // 12. 7 系技能交互驗證（碎冰斬消耗凍結、石柱阻隔與碎裂、龍捲單次染色）
+    if (RPG.reactions) {
+      const rDummy = RPG.enemies.createTrainingDummy(99999, 99999, 'st_react_dummy');
+      rDummy.freezeTimer = 2.0;
+      const pHs12 = st.hitStopTimer, pTr12 = st.camera.trauma;
+      const pf12 = st.floatingTexts.length, pp12 = st.particles.length, ps12 = st.shockwaves.length;
+      const shRes = RPG.reactions.evaluateHitReaction(rDummy, { element: 'physical', actionTag: 'slash' });
+      if (shRes.reacted !== 'shatter' || rDummy.freezeTimer !== 0) errs.push('碎冰斬反應異常');
+
+      const px12 = 120, py12 = -60;
+      const testPil = RPG.reactions.spawnPillar(px12, py12, 24);
+      if (!RPG.world.isBlocked(px12, py12, 17)) errs.push('石柱阻隔判定異常');
+      RPG.reactions.shatterPillar(testPil);
+      if (RPG.world.isBlocked(px12, py12, 17)) errs.push('石柱碎裂移除異常');
+
+      const fakeTor = { x: 99500, y: 99500, r: 100, dyedElement: null };
+      const d1 = RPG.reactions.dyeTornado(fakeTor, 'flame');
+      const d2 = RPG.reactions.dyeTornado(fakeTor, 'frost');
+      if (!d1 || d2 || fakeTor.dyedElement !== 'flame') errs.push('龍捲單次染色異常');
+
+      st.hitStopTimer = pHs12; st.camera.trauma = pTr12;
+      st.floatingTexts.length = pf12; st.particles.length = pp12; st.shockwaves.length = ps12;
+    }
+
     const pill = RPG.$('selftest-pill');
     if (pill) {
       if (errs.length === 0) {
-        pill.textContent = '✅ 系統自檢通過：v3 大世界 / 9 橋樑銜接 / 12 首領 / 河流海洋阻擋正常';
+        pill.textContent = '✅ 系統自檢通過：6 元素技能樹 / 碎冰石柱龍捲交互 / v3 大世界正常';
         pill.style.display = 'block';
         pill.style.opacity = '1';
         setTimeout(() => { pill.style.opacity = '0'; setTimeout(() => { pill.style.display = 'none'; }, 550); }, 3500);
