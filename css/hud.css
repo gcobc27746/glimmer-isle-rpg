@@ -554,6 +554,16 @@
   display: block;
 }
 
+.btn-main-atk.combo-ready {
+  box-shadow: 0 0 0 2px #fef08a, 0 8px 20px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.btn-main-atk.combo-ready .combo-tag {
+  display: block;
+  background: var(--accent-ink);
+  color: #fde047;
+}
+
 .btn-skill.empty {
   background: rgba(22, 20, 17, 0.62);
   border-style: dashed;

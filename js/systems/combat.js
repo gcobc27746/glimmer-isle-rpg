@@ -378,6 +378,14 @@
       if (n.i_b2 > 0) { player.shield = Math.max(player.shield, 35 + n.i_b2 * 20); player.shieldTimer = 8; }
       if (n.i_a3 > 0) {
         player.buffs.iceBlades = 6.5;
+        vfx.addShockwave(player.x, player.y, 115, '#7dd3fc', 6);
+        if (RPG.reactions) RPG.reactions.interactWithConstructs(player.x, player.y, 115, 'frost', 'aoe');
+        enemies.forEach(e => {
+          if (Math.hypot(e.x - player.x, e.y - player.y) <= 115 + e.r) {
+            e.slowTimer = Math.max(e.slowTimer, 2.5);
+            damageEnemy(e, player.atk * 0.75, '#7dd3fc', { element: 'frost', actionTag: 'aoe', poiseDmg: 18, prefix: '💠' });
+          }
+        });
         vfx.spawnFloat(player.x, player.y - 30, '💠 環身冰刃!', '#7dd3fc');
       } else if (n.i_b3 > 0) {
         vfx.addShockwave(player.x, player.y, 160, '#7dd3fc', 8);
@@ -406,7 +414,15 @@
       SoundFX.play('thunder');
       if (n.l_b2 > 0) player.buffs.haste = Math.max(player.buffs.haste, 3 + n.l_b2);
       if (n.l_a3 > 0) {
-        st.hazards.push({ type: 'storm', x: player.x + player.dirX * 110, y: player.y + player.dirY * 110, r: 120, life: 4.5, maxLife: 4.5, tick: 0.2, dmg: player.atk * 1.1, poiseDmg: 25, plasma: false });
+        const sx = player.x + player.dirX * 110, sy = player.y + player.dirY * 110;
+        st.hazards.push({ type: 'storm', x: sx, y: sy, r: 120, life: 4.5, maxLife: 4.5, tick: 0.45, dmg: player.atk * 1.1, poiseDmg: 25, plasma: false });
+        if (RPG.reactions) RPG.reactions.interactWithConstructs(sx, sy, 125, 'lightning', 'aoe');
+        enemies.forEach(e => {
+          if (Math.hypot(e.x - sx, e.y - sy) <= 120 + e.r) {
+            st.bolts.push({ x1: sx, y1: sy - 42, x2: e.x, y2: e.y, life: 0.22, color: '#fde047' });
+            damageEnemy(e, player.atk * 0.95, '#fde047', { isHeavy: true, element: 'lightning', actionTag: 'aoe', poiseDmg: 28, prefix: '🌩️' });
+          }
+        });
         vfx.spawnFloat(player.x, player.y - 30, '🌩️ 雷雲風暴!', '#fde047');
       } else if (n.l_b3 > 0) {
         const sx = player.x, sy = player.y;

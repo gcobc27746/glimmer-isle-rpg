@@ -119,22 +119,41 @@
     const enemies = [];
     activeChunks.forEach(ch => ch.enemies.forEach(e => enemies.push(e)));
 
-    // 技能與閃避冷卻更新（含由下往上液態掃描進度與即時連攜就緒提示）
-    let hasPoisonPool = false, hasTornado = false, hasPillar = st.pillars.length > 0;
+    // 技能與閃避冷卻更新（含由下往上液態掃描進度與 18 招全連攜就緒提示）
+    let hasPoisonPool = false, hasTornado = false, hasPoisonTornado = false, hasStorm = false, hasFireZone = false;
     for (let hIdx = 0; hIdx < st.hazards.length; hIdx++) {
-      const ht = st.hazards[hIdx].type;
-      if (ht === 'poison_pool') hasPoisonPool = true;
-      else if (ht === 'tornado' && !st.hazards[hIdx].dyedElement) hasTornado = true;
+      const hz = st.hazards[hIdx];
+      if (Math.hypot(hz.x - player.x, hz.y - player.y) > 420) continue;
+      if (hz.type === 'poison_pool') hasPoisonPool = true;
+      else if (hz.type === 'tornado') {
+        if (!hz.dyedElement) hasTornado = true;
+        else if (hz.dyedElement === 'poison') hasPoisonTornado = true;
+      } else if (hz.type === 'storm' && !hz.plasma) hasStorm = true;
+      else if (hz.type === 'fire_zone') hasFireZone = true;
     }
-    let nearFrozen = false, nearBurning = false, nearPoisoned = false;
+    let hasPillar = false, hasUntransformedPillar = false, hasFreshPillar = false, hasNearPillar = false;
+    for (let pIdx = 0; pIdx < st.pillars.length; pIdx++) {
+      const pl = st.pillars[pIdx];
+      const pd = Math.hypot(pl.x - player.x, pl.y - player.y);
+      if (pd <= 380) {
+        hasPillar = true;
+        if (!pl.transformed) hasUntransformedPillar = true;
+        if ((pl.maxLife - pl.life) <= 2.2) hasFreshPillar = true;
+        if (pd <= 135) hasNearPillar = true;
+      }
+    }
+    let nearFrozen = false, nearSlowed = false, nearBurning = false, nearPoisoned = false, nearStunned = false;
     for (let eIdx = 0; eIdx < enemies.length; eIdx++) {
       const ce = enemies[eIdx];
-      if (!ce.alive || Math.hypot(ce.x - player.x, ce.y - player.y) > 280) continue;
+      if (!ce.alive || Math.hypot(ce.x - player.x, ce.y - player.y) > 300) continue;
       if (ce.freezeTimer > 0) nearFrozen = true;
+      if (ce.slowTimer > 0) nearSlowed = true;
       if (ce.burnTimer > 0) nearBurning = true;
       if ((ce.poisonTimer || 0) > 0) nearPoisoned = true;
+      if (ce.stunTimer > 0) nearStunned = true;
     }
 
+    const n = player.nodes || {};
     for (let i = 0; i < 3; i++) {
       const sk = player.equippedSkills[i], mask = $('skill-cd-' + i), sBtn = $('skill-btn-' + i);
       const cd = sk ? (player.cds[sk] || 0) : 0;
@@ -146,40 +165,61 @@
         mask.style.setProperty('--cd-pct', Math.min(100, Math.round((cd / maxCd) * 100)) + '%');
       }
       let comboReady = false;
-      const n = player.nodes || {};
       if (sk && cd <= 0) {
         if (sk === 'flame' && (
-          ((n.f_syn_core || 0) > 0 && (hasPoisonPool || nearPoisoned)) ||
-          ((n.f_syn_a || 0) > 0 && hasPillar) ||
+          ((n.f_syn_core || 0) > 0 && (hasPoisonPool || hasPoisonTornado || nearPoisoned)) ||
+          ((n.f_syn_a || 0) > 0 && hasUntransformedPillar) ||
+          ((n.f_syn_b || 0) > 0 && (nearFrozen || nearSlowed)) ||
           ((n.w_syn_core || 0) > 0 && hasTornado) ||
-          ((n.f_syn_b || 0) > 0 && nearFrozen)
+          ((n.l_syn_a || 0) > 0 && hasStorm) ||
+          ((n.f_a3 || 0) > 0 && (((n.i_syn_core || 0) > 0 && nearFrozen) || ((n.e_syn_core || 0) > 0 && hasPillar)))
         )) comboReady = true;
         else if (sk === 'lightning' && (
-          ((n.l_syn_a || 0) > 0 && hasPillar) ||
-          ((n.w_syn_a || 0) > 0 && hasTornado) ||
           ((n.l_syn_core || 0) > 0 && nearBurning) ||
-          ((n.l_syn_b || 0) > 0 && nearFrozen) ||
-          ((n.p_syn_a || 0) > 0 && nearPoisoned)
+          ((n.l_syn_a || 0) > 0 && hasUntransformedPillar) ||
+          ((n.l_syn_b || 0) > 0 && (nearFrozen || nearSlowed)) ||
+          ((n.p_syn_a || 0) > 0 && nearPoisoned) ||
+          ((n.w_syn_a || 0) > 0 && hasTornado) ||
+          ((n.l_b3 || 0) > 0 && (((n.i_syn_core || 0) > 0 && nearFrozen) || ((n.e_syn_core || 0) > 0 && hasPillar) || nearStunned))
         )) comboReady = true;
         else if (sk === 'frost' && (
-          ((n.w_syn_a || 0) > 0 && hasTornado) ||
+          ((n.i_syn_a || 0) > 0 && nearPoisoned) ||
           ((n.i_syn_b || 0) > 0 && nearBurning) ||
-          ((n.i_syn_a || 0) > 0 && nearPoisoned)
+          ((n.w_syn_a || 0) > 0 && hasTornado)
         )) comboReady = true;
         else if (sk === 'wind' && (
-          ((n.w_syn_core || 0) > 0 && nearBurning) ||
-          ((n.w_syn_a || 0) > 0 && nearFrozen) ||
-          ((n.w_syn_b || 0) > 0 && nearPoisoned)
+          ((n.w_syn_core || 0) > 0 && (nearBurning || hasFireZone)) ||
+          ((n.w_syn_a || 0) > 0 && (nearFrozen || nearSlowed || nearStunned)) ||
+          ((n.w_syn_b || 0) > 0 && (nearPoisoned || hasPoisonPool)) ||
+          ((n.w_b3 || 0) > 0 && (((n.i_syn_core || 0) > 0 && nearFrozen) || ((n.e_syn_core || 0) > 0 && hasPillar) || nearStunned)) ||
+          (!(n.w_b3 > 0) && (n.e_syn_b || 0) > 0 && hasFreshPillar)
+        )) comboReady = true;
+        else if (sk === 'poison' && (
+          ((n.w_syn_b || 0) > 0 && hasTornado) ||
+          ((n.e_syn_b || 0) > 0 && hasFreshPillar) ||
+          ((n.p_syn_b || 0) > 0 && nearFrozen)
+        )) comboReady = true;
+        else if (sk === 'earth' && (
+          ((n.e_syn_b || 0) > 0 && (hasPoisonPool || hasTornado)) ||
+          ((n.i_syn_core || 0) > 0 && nearFrozen) ||
+          nearBurning
         )) comboReady = true;
         else if (sk === 'whirlwind' && (
           ((n.i_syn_core || 0) > 0 && nearFrozen) ||
-          ((n.e_syn_core || 0) > 0 && hasPillar)
+          ((n.e_syn_core || 0) > 0 && hasPillar) ||
+          nearStunned
         )) comboReady = true;
-        else if (sk === 'poison' && (n.w_syn_b || 0) > 0 && hasTornado) comboReady = true;
-        else if (sk === 'earth' && (n.e_syn_b || 0) > 0 && (hasPoisonPool || hasTornado)) comboReady = true;
       }
       if (sBtn) sBtn.classList.toggle('combo-ready', comboReady);
     }
+    // 普攻鍵連攜提示（碎冰斬 / 碎柱飛石 / 導雷斬 / 3段重擊裂地余燼）
+    const atkComboReady = actMode === 'atk' && (
+      ((n.i_syn_core || 0) > 0 && nearFrozen) ||
+      ((n.e_syn_core || 0) > 0 && hasNearPillar) ||
+      nearStunned ||
+      (player.comboStep === 2 && nearBurning)
+    );
+    mb.classList.toggle('combo-ready', atkComboReady);
     const dMask = $('dodge-cd');
     dMask.classList.toggle('show', player.cds.dodge > 0);
     if (player.cds.dodge > 0) {
@@ -270,7 +310,17 @@
         }
         if (h.life <= 0) st.hazards.splice(i, 1);
       } else if (h.type === 'tornado') {
-        // 牽引聚怪 + 沾染附近元素染色
+        // 牽引聚怪 + 沾染附近敵人異常或場地毒池／焦土進行染色
+        if (!h.dyedElement && RPG.reactions) {
+          for (let oh = 0; oh < st.hazards.length; oh++) {
+            const other = st.hazards[oh];
+            if (other === h) continue;
+            if (Math.hypot(other.x - h.x, other.y - h.y) <= h.r + (other.r || 80)) {
+              if (other.type === 'poison_pool' && RPG.reactions.dyeTornado(h, 'poison')) break;
+              if (other.type === 'fire_zone' && RPG.reactions.dyeTornado(h, 'flame')) break;
+            }
+          }
+        }
         enemies.forEach(e => {
           if (!e.alive || e.isDummy) return;
           const dx = h.x - e.x, dy = h.y - e.y, d = Math.hypot(dx, dy);
