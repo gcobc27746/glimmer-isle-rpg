@@ -321,11 +321,16 @@
             }
           }
         }
+        const pullLv = player.nodes.w_a2 || 0;
+        const canPull = pullLv > 0 || h.isVacuum;
+        const pullExtraR = pullLv >= 2 ? 55 : 35;
+        const pullBaseSpd = pullLv >= 2 ? 165 : (pullLv === 1 ? 125 : 140);
+        const pullBossSpd = pullLv >= 2 ? 45 : 32;
         enemies.forEach(e => {
           if (!e.alive || e.isDummy) return;
           const dx = h.x - e.x, dy = h.y - e.y, d = Math.hypot(dx, dy);
-          if (d <= h.r + 35 && d > 12) {
-            const pull = (e.isBoss ? 35 : 135) * dt;
+          if (canPull && d <= h.r + pullExtraR && d > 12) {
+            const pull = (e.isBoss ? pullBossSpd : pullBaseSpd) * dt;
             RPG.world.moveEnemySafe(e, (dx / d) * pull, (dy / d) * pull);
           }
           if (!h.dyedElement && d <= h.r && RPG.reactions) {
