@@ -180,7 +180,7 @@
       nodes: {
         w_core: {
           role: 'core', name: '疾風龍捲', max: 1, cd: 4.5, reqAll: [],
-          desc: '召喚持續造成風系範圍傷害的疾風龍捲（基礎版無牽引聚怪；需點亮「強風牽引」才啟用聚怪，並需解鎖連攜支線才可染色擴散）。',
+          desc: '召喚在範圍內持續造成風系傷害的疾風龍捲。',
           pic: '<circle cx="20" cy="20" r="16" fill="#0d4a46"/><path d="M8 14 Q20 6 32 14" stroke="#99f6e4" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M10 21 Q20 15 30 21" stroke="#2dd4bf" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M13 28 Q20 24 27 28" stroke="#5eead4" stroke-width="2.5" fill="none" stroke-linecap="round"/>'
         },
         w_syn_core: {
@@ -190,7 +190,7 @@
         },
         w_a2: {
           role: 'passA', name: '強風牽引', max: 2, reqAll: ['w_core'],
-          desc: '【啟用聚怪】賦予疾風龍捲向內牽引聚怪效果；每級強化拉拽力道、擴大範圍並延長持續時間。',
+          desc: '賦予疾風龍捲向內牽引聚怪的效果，每級強化拉拽力道、擴大範圍並延長持續時間。',
           pic: '<circle cx="20" cy="20" r="15" fill="#134e4a" stroke="#2dd4bf" stroke-width="1.5" stroke-dasharray="4 3"/><path d="M6 20 L14 20 M11 17 L14 20 L11 23 M34 20 L26 20 M29 17 L26 20 L29 23" stroke="#99f6e4" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="20" cy="20" r="4" fill="#f0fdfa"/>'
         },
         w_syn_a: {
