@@ -61,8 +61,8 @@
       if (!isBlocked(player.x + player.dodgeVx * dt, player.y, player.r)) player.x += player.dodgeVx * dt;
       if (!isBlocked(player.x, player.y + player.dodgeVy * dt, player.r)) player.y += player.dodgeVy * dt;
     } else if (player.hitstunTimer <= 0) {
-      let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-      let my = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+      let mx = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+      let my = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
       if (joy.active) { mx = joy.dx; my = joy.dy; }
       const mag = Math.hypot(mx, my);
       if (mag > 0.08) {

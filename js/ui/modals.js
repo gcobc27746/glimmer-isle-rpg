@@ -62,12 +62,13 @@
       let extraHtml = '';
       if (isCore) {
         const cdBadge = meta ? '<span class="node-cd">CD ' + meta.cd.toFixed(1) + 's</span>' : '';
+        const slotKeys = ['A', 'S', 'D'];
         const equipBar = coreUnlocked
           ? '<div class="quick-equip-row" onclick="event.stopPropagation()">' +
               '<span class="qe-lbl">裝備至</span>' +
               [0, 1, 2].map(si => {
                 const eq = player.equippedSkills[si] === tab;
-                return '<button class="qe-btn' + (eq ? ' equipped' : '') + '" onclick="assignSkillToSlot(' + si + ',\'' + tab + '\')">槽' + (si + 1) + (eq ? ' ✓' : '') + '</button>';
+                return '<button class="qe-btn' + (eq ? ' equipped' : '') + '" onclick="assignSkillToSlot(' + si + ',\'' + tab + '\')">' + slotKeys[si] + ' 槽' + (eq ? ' ✓' : '') + '</button>';
               }).join('') +
             '</div>'
           : '';
@@ -102,11 +103,12 @@
       '<div class="tree-tier">' + mkCard(t2a, false) + mkCard(t2b, false) + '</div>' +
       '<div class="tree-tier tree-tier-mutex">' + mkCard(t3a, false) + '<span class="mutex-pill">二選一</span>' + mkCard(t3b, false) + '</div></div>';
 
+    const slotKeyLabels = ['A', 'S', 'D'];
     $('skill-slot-bar').innerHTML = player.equippedSkills.map((sk, i) => {
       const m = sk ? RPG.skills.getSkillMeta(sk) : null;
       const col = m ? m.color : 'transparent';
       return '<button class="slot-chip" style="--slot-col:' + col + ';" onclick="cycleSkillSlot(' + i + ')">' +
-        '<span class="keycap">' + (i + 1) + '</span>' +
+        '<span class="keycap">' + slotKeyLabels[i] + '</span>' +
         (m ? '<span class="slot-svg" style="color:' + m.color + ';">' + m.svg + '</span><span>' + m.name + '</span>' : '<span style="color:var(--text-muted);">空槽</span>') +
       '</button>';
     }).join('');

@@ -36,12 +36,20 @@
       const $ = RPG.$;
 
       window.addEventListener('keydown', (e) => {
+        const tag = e.target && e.target.tagName;
+        if (tag === 'TEXTAREA' || tag === 'INPUT') {
+          if (e.code === 'Escape') window.closeAllModals();
+          return;
+        }
+        if (e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+          e.preventDefault();
+        }
         st.keys[e.code] = true;
-        if (e.code === 'Space' || e.code === 'KeyJ') { e.preventDefault(); window.bufferOrMainAction(); }
+        if (e.code === 'Space') { e.preventDefault(); window.bufferOrMainAction(); }
         else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { e.preventDefault(); window.bufferOrDodge(); }
-        else if (e.code === 'Digit1' || e.code === 'KeyK') window.bufferOrCastSkill(0);
-        else if (e.code === 'Digit2' || e.code === 'KeyL') window.bufferOrCastSkill(1);
-        else if (e.code === 'Digit3' || e.code === 'KeyU') window.bufferOrCastSkill(2);
+        else if (e.code === 'KeyA' || e.code === 'Digit1') { e.preventDefault(); window.bufferOrCastSkill(0); }
+        else if (e.code === 'KeyS' || e.code === 'Digit2') { e.preventDefault(); window.bufferOrCastSkill(1); }
+        else if (e.code === 'KeyD' || e.code === 'Digit3') { e.preventDefault(); window.bufferOrCastSkill(2); }
         else if (e.code === 'KeyQ') window.useEquippedPotion(0);
         else if (e.code === 'KeyE') window.useEquippedPotion(1);
         else if (e.code === 'KeyT') window.openSkillModal();
@@ -55,6 +63,7 @@
       });
 
       window.addEventListener('keyup', (e) => { st.keys[e.code] = false; });
+      window.addEventListener('blur', () => { st.keys = {}; });
 
       const joyArea = $('joy-area');
       const joyZone = $('joy-zone');
