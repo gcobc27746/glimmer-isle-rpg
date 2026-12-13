@@ -240,3 +240,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .btn-positive:active {
   transform: scale(0.97);
 }
+
+.btn-primary:disabled,
+.btn-secondary:disabled,
+.btn-danger:disabled,
+.btn-positive:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  filter: grayscale(0.45);
+  pointer-events: none;
+}

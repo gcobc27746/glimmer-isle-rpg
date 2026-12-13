@@ -52,13 +52,15 @@
     }
   }
 
-  // 1. 召喚大地石柱（場上最多同時 2 根，持續 8 秒，可擋怪擋箭）
+  // 1. 召喚大地石柱（場上最多同時 2 根，持續 8 秒，可擋怪擋箭；含「裂地聚能」連攜支線）
   function spawnPillar(x, y, r) {
     const st = RPG.state;
+    const player = st.player;
     if (st.pillars.length >= 2) st.pillars.shift();
+    const baseLife = 8.0 + (player.nodes.e_a2 || 0) * 1.5;
     const p = {
       id: 'pil_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
-      x, y, r: r || 24, life: 8.0, maxLife: 8.0,
+      x, y, r: r || 24, life: baseLife, maxLife: baseLife,
       mode: 'rock', // 'rock' | 'magma' | 'tesla'
       tick: 0.4,
       transformed: false
@@ -66,6 +68,19 @@
     st.pillars.push(p);
     RPG.vfx.addShockwave(x, y, 58, '#94a3b8', 5);
     spawnShards(x, y, '#cbd5e1', 7, 'rock');
+
+    // 【連攜支線】裂地聚能：在龍捲風或毒池附近升起石柱時，將周圍敵人彈向該場地中心集中
+    if ((player.nodes.e_syn_b || 0) > 0) {
+      const targetHaz = st.hazards.find(h => (h.type === 'tornado' || h.type === 'poison_pool') && Math.hypot(h.x - x, h.y - y) <= 220);
+      if (targetHaz) {
+        RPG.vfx.spawnFloat(x, y - 30, '🪨🌀 裂地聚能!', '#5eead4', { isCrit: true });
+        RPG.vfx.addShockwave(targetHaz.x, targetHaz.y, targetHaz.r + 30, '#5eead4', 5);
+        getNearbyEnemies(targetHaz.x, targetHaz.y, targetHaz.r + 120).forEach(e => {
+          const dx = targetHaz.x - e.x, dy = targetHaz.y - e.y, d = Math.hypot(dx, dy) || 1;
+          if (d > 24) { e.knockX += (dx / d) * 165; e.knockY += (dy / d) * 165; }
+        });
+      }
+    }
     return p;
   }
 
@@ -101,7 +116,9 @@
     st.hazards.splice(idx, 1);
 
     const player = st.player;
-    const rad = (pool.r || 90) + 35;
+    const cat = (player.nodes.p_syn_core || 0) > 0;
+    const rad = (pool.r || 90) + 35 + (cat ? 28 : 0);
+    const poiseDmg = 35 + (cat ? 12 : 0);
     RPG.SoundFX.play('fire');
     RPG.vfx.addTrauma(0.55);
     RPG.vfx.addShockwave(pool.x, pool.y, rad, '#4ade80', 9);
@@ -112,21 +129,35 @@
 
     getNearbyEnemies(pool.x, pool.y, rad).forEach(e => {
       e.poisonTimer = 0;
-      RPG.combat.damageEnemy(e, player.atk * 1.45, '#4ade80', Object.assign({ poiseDmg: 35, prefix: '☠️🔥' }, REACTION_OPTS));
+      RPG.combat.damageEnemy(e, player.atk * 1.45, '#4ade80', Object.assign({ poiseDmg, prefix: '☠️🔥' }, REACTION_OPTS));
     });
 
-    // 風險與報酬：若玩家距離引爆點 <= 110px，自己也會受 12% MaxHP 爆燃傷害（可用閃避無敵幀規避）
+    // 風險與報酬：若玩家距離引爆點 <= 110px，自己也會受 12% MaxHP 爆燃傷害（閃避無敵幀可規避；點出「爆燃催化」再返還 30% 劇毒冷卻）
     if (Math.hypot(player.x - pool.x, player.y - pool.y) <= 110) {
-      const selfRaw = Math.max(8, Math.round(player.maxHp * 0.12));
-      RPG.vfx.spawnFloat(player.x, player.y - 36, '⚠️ 爆燃波及!', '#fb7185');
-      RPG.combat.damagePlayer(selfRaw);
+      if (player.invulnTimer > 0 && cat) {
+        player.cds.poison = Math.max(0, (player.cds.poison || 0) * 0.7);
+        RPG.vfx.spawnFloat(player.x, player.y - 36, '💨 閃避催化 -30%CD!', '#86efac', { isCrit: true });
+      } else {
+        const selfRaw = Math.max(8, Math.round(player.maxHp * 0.12));
+        RPG.vfx.spawnFloat(player.x, player.y - 36, '⚠️ 爆燃波及!', '#fb7185');
+        RPG.combat.damagePlayer(selfRaw);
+      }
     }
     return true;
   }
 
-  // 4. 染色龍捲（每個龍捲最多僅染色 1 次）
+  // 4. 染色龍捲（每個龍捲最多僅染色 1 次；需解鎖對應疾風連攜支線才會染色！）
+  function canDyeElement(elem, player) {
+    const n = (player || RPG.state.player).nodes || {};
+    if (elem === 'flame') return (n.w_syn_core || 0) > 0;
+    if (elem === 'frost' || elem === 'lightning') return (n.w_syn_a || 0) > 0;
+    if (elem === 'poison') return (n.w_syn_b || 0) > 0;
+    return false;
+  }
+
   function dyeTornado(tornado, elem) {
     if (!tornado || tornado.dyedElement) return false;
+    if (!canDyeElement(elem, RPG.state.player)) return false;
     const meta = {
       flame:     { color: '#f97316', label: '🔥🌪️ 烈焰龍捲!' },
       frost:     { color: '#7dd3fc', label: '❄️🌪️ 暴風雪域!' },
@@ -141,42 +172,43 @@
     return true;
   }
 
-  // 5. 檢查技能／攻擊與場地物件（石柱／毒池／龍捲／雷雲）的交互
+  // 5. 檢查技能／攻擊與場地物件（石柱／毒池／龍捲／雷雲）的交互（嚴格依已解鎖連攜節點判定）
   function interactWithConstructs(x, y, rad, element, actionTag) {
     const st = RPG.state;
+    const n = st.player.nodes || {};
+    const resBonusLife = (n.e_syn_a || 0) > 0 ? 2.0 : 0;
     let count = 0;
 
-    // 石柱交互（重擊/劈砍/震地 -> 碎柱濺射；烈焰 -> 熔岩噴柱；雷霆 -> 避雷晶柱）
+    // 石柱交互（碎柱飛石 / 熔岩灌注 / 高壓導柱）
     for (let i = st.pillars.length - 1; i >= 0; i--) {
       const p = st.pillars[i];
       if (Math.hypot(p.x - x, p.y - y) > rad + p.r) continue;
-      if (actionTag === 'slash' || actionTag === 'heavy' || element === 'earth') {
+      if ((actionTag === 'slash' || actionTag === 'heavy' || element === 'earth') && (n.e_syn_core || 0) > 0) {
         if (shatterPillar(p)) count++;
-      } else if (element === 'flame' && !p.transformed) {
-        p.transformed = true; p.mode = 'magma'; p.life = Math.max(p.life, 5.0); p.tick = 0.2;
+      } else if (element === 'flame' && !p.transformed && (n.f_syn_a || 0) > 0) {
+        p.transformed = true; p.mode = 'magma'; p.life = Math.max(p.life, 5.0 + resBonusLife); p.tick = 0.2;
         RPG.vfx.spawnFloat(p.x, p.y - 28, '🪨🔥 熔岩噴柱!', '#fb923c', { isCrit: true });
         RPG.vfx.addShockwave(p.x, p.y, 75, '#f97316', 5);
         count++;
-      } else if (element === 'lightning' && !p.transformed) {
-        p.transformed = true; p.mode = 'tesla'; p.life = Math.max(p.life, 6.0); p.tick = 0.15;
+      } else if (element === 'lightning' && !p.transformed && (n.l_syn_a || 0) > 0) {
+        p.transformed = true; p.mode = 'tesla'; p.life = Math.max(p.life, 6.0 + resBonusLife); p.tick = 0.15;
         RPG.vfx.spawnFloat(p.x, p.y - 28, '🪨⚡ 避雷晶柱!', '#fde047', { isCrit: true });
         RPG.vfx.addShockwave(p.x, p.y, 75, '#fde047', 5);
         count++;
       }
     }
 
-    // 場地特效交互（毒池遇火爆燃；龍捲染色；雷雲遇火變電漿風暴）
+    // 場地特效交互（毒氣引燃 / 疾風染色 / 高壓導柱電漿風暴）
     for (let i = st.hazards.length - 1; i >= 0; i--) {
       const h = st.hazards[i];
       if (Math.hypot(h.x - x, h.y - y) > rad + h.r) continue;
-      if (h.type === 'poison_pool' && element === 'flame') {
+      if (h.type === 'poison_pool' && element === 'flame' && (n.f_syn_core || 0) > 0) {
         if (detonatePoisonPool(h)) count++;
-      } else if (h.type === 'tornado' && h.dyedElement === 'poison' && element === 'flame') {
-        // 毒龍捲被火球點燃 -> 爆燃並消散龍捲
+      } else if (h.type === 'tornado' && h.dyedElement === 'poison' && element === 'flame' && (n.f_syn_core || 0) > 0) {
         if (detonatePoisonPool(h)) count++;
       } else if (h.type === 'tornado' && ['flame', 'frost', 'lightning', 'poison'].includes(element)) {
         if (dyeTornado(h, element)) count++;
-      } else if (h.type === 'storm' && element === 'flame' && !h.plasma) {
+      } else if (h.type === 'storm' && element === 'flame' && !h.plasma && (n.l_syn_a || 0) > 0) {
         h.plasma = true;
         RPG.vfx.spawnFloat(h.x, h.y - 32, '🌩️ 電漿風暴!', '#e879f9', { isCrit: true });
         RPG.vfx.addShockwave(h.x, h.y, h.r, '#e879f9', 7);
@@ -187,18 +219,19 @@
     return count;
   }
 
-  // 6. 敵人受擊技能交互判定（單次攻擊最多觸發 1 個主要反應，嚴格歸入加算桶或非暴擊直傷段）
+  // 6. 敵人受擊技能交互判定（每個連攜均須點亮對應連攜支線節點才生效）
   function evaluateHitReaction(e, opts) {
     const o = opts || {};
     if (!e || !e.alive || o.isReaction || o.isProc || o.isDot) return { additiveBonus: 0, reacted: null };
 
     const st = RPG.state;
     const player = st.player;
+    const n = player.nodes || {};
     const elem = o.element || 'physical';
     const tag = o.actionTag || (o.isHeavy ? 'heavy' : (o.isBasicAttack ? 'slash' : 'aoe'));
 
-    // 優先級 1：💎 碎冰斬（凍結 + 劈砍/重擊）
-    if (e.freezeTimer > 0 && (tag === 'slash' || tag === 'heavy') && canReact(e, 'shatter')) {
+    // 優先級 1：💎 碎冰斬（凍結 + 劈砍/重擊；需解鎖「碎冰共振」i_syn_core）
+    if (e.freezeTimer > 0 && (tag === 'slash' || tag === 'heavy') && (n.i_syn_core || 0) > 0 && canReact(e, 'shatter')) {
       setReactCd(e, 'shatter', 1.5);
       e.freezeTimer = 0;
       RPG.SoundFX.play('crit');
@@ -207,43 +240,49 @@
       if (RPG.pixelfx) RPG.pixelfx.spawnBurst(e.x, e.y, 'shatter', 3.6, '#38bdf8');
       spawnShards(e.x, e.y, '#bae6fd', 10, 'ice');
       RPG.vfx.spawnFloat(e.x, e.y - e.r - 28, '💎 碎冰斬!', '#7dd3fc', { isCrit: true });
-      // 非暴擊固定碎冰段 + 周圍濺射
       RPG.combat.damageEnemy(e, player.atk * 1.15, '#bae6fd', Object.assign({ poiseDmg: 24, prefix: '💎' }, REACTION_OPTS));
       getNearbyEnemies(e.x, e.y, 105).forEach(t => {
         if (t !== e) RPG.combat.damageEnemy(t, player.atk * 0.55, '#7dd3fc', Object.assign({ prefix: '❄️' }, REACTION_OPTS));
       });
-      // 若為凝毒冰晶碎裂，向周圍擴散中毒
       if (e.toxicIce) {
         e.toxicIce = false;
-        getNearbyEnemies(e.x, e.y, 125).forEach(t => { t.poisonTimer = Math.max(t.poisonTimer || 0, 4.5); });
+        const spreadR = (n.p_syn_b || 0) > 0 ? 162 : 125;
+        getNearbyEnemies(e.x, e.y, spreadR).forEach(t => { t.poisonTimer = Math.max(t.poisonTimer || 0, 4.5); });
         RPG.vfx.spawnFloat(e.x, e.y - e.r - 44, '☠️ 毒霧擴散!', '#4ade80');
       }
       return { additiveBonus: 0, reacted: 'shatter' };
     }
 
-    // 優先級 2：☠️🔥 毒氣爆燃（敵人中毒 + 烈焰）
-    if ((e.poisonTimer || 0) > 0 && elem === 'flame' && canReact(e, 'toxic_burn')) {
+    // 優先級 2：☠️🔥 毒氣爆燃（敵人中毒 + 烈焰；需解鎖「毒氣引燃」f_syn_core）
+    if ((e.poisonTimer || 0) > 0 && elem === 'flame' && (n.f_syn_core || 0) > 0 && canReact(e, 'toxic_burn')) {
       setReactCd(e, 'toxic_burn', 2.0);
       e.poisonTimer = 0;
+      const cat = (n.p_syn_core || 0) > 0;
+      const bRad = cat ? 142 : 115;
       RPG.SoundFX.play('fire');
       RPG.vfx.addTrauma(0.45);
-      RPG.vfx.addShockwave(e.x, e.y, 115, '#4ade80', 8);
+      RPG.vfx.addShockwave(e.x, e.y, bRad, '#4ade80', 8);
       if (RPG.pixelfx) RPG.pixelfx.spawnBurst(e.x, e.y, 'poison_blast', 4.0, '#4ade80');
       RPG.vfx.spawnParticles(e.x, e.y, '#4ade80', 18);
       RPG.vfx.spawnFloat(e.x, e.y - e.r - 28, '☠️🔥 毒氣爆燃!', '#4ade80', { isCrit: true });
-      getNearbyEnemies(e.x, e.y, 115).forEach(t => {
-        RPG.combat.damageEnemy(t, player.atk * 1.45, '#4ade80', Object.assign({ poiseDmg: 35, prefix: '☠️🔥' }, REACTION_OPTS));
+      getNearbyEnemies(e.x, e.y, bRad).forEach(t => {
+        RPG.combat.damageEnemy(t, player.atk * 1.45, '#4ade80', Object.assign({ poiseDmg: cat ? 47 : 35, prefix: '☠️🔥' }, REACTION_OPTS));
       });
       if (Math.hypot(player.x - e.x, player.y - e.y) <= 110) {
-        const selfRaw = Math.max(8, Math.round(player.maxHp * 0.12));
-        RPG.vfx.spawnFloat(player.x, player.y - 36, '⚠️ 爆燃波及!', '#fb7185');
-        RPG.combat.damagePlayer(selfRaw);
+        if (player.invulnTimer > 0 && cat) {
+          player.cds.poison = Math.max(0, (player.cds.poison || 0) * 0.7);
+          RPG.vfx.spawnFloat(player.x, player.y - 36, '💨 閃避催化 -30%CD!', '#86efac', { isCrit: true });
+        } else {
+          const selfRaw = Math.max(8, Math.round(player.maxHp * 0.12));
+          RPG.vfx.spawnFloat(player.x, player.y - 36, '⚠️ 爆燃波及!', '#fb7185');
+          RPG.combat.damagePlayer(selfRaw);
+        }
       }
       return { additiveBonus: 0, reacted: 'toxic_burn' };
     }
 
-    // 優先級 3：💣 超載爆破（燃燒 + 雷霆）
-    if (e.burnTimer > 0 && elem === 'lightning' && canReact(e, 'overload')) {
+    // 優先級 3：💣 超載爆破（燃燒 + 雷霆；需解鎖「過載爆破」l_syn_core）
+    if (e.burnTimer > 0 && elem === 'lightning' && (n.l_syn_core || 0) > 0 && canReact(e, 'overload')) {
       setReactCd(e, 'overload', 1.5);
       e.burnTimer = 0;
       RPG.SoundFX.play('thunder');
@@ -259,8 +298,8 @@
       return { additiveBonus: 0, reacted: 'overload' };
     }
 
-    // 優先級 4：💨 融化增幅（凍結/減速 + 烈焰 -> 歸入加算桶 +45%）
-    if ((e.freezeTimer > 0 || e.slowTimer > 0) && elem === 'flame' && canReact(e, 'melt')) {
+    // 優先級 4：💨 融化增幅（凍結/減速 + 烈焰；需解鎖「熾焰融化」f_syn_b）
+    if ((e.freezeTimer > 0 || e.slowTimer > 0) && elem === 'flame' && (n.f_syn_b || 0) > 0 && canReact(e, 'melt')) {
       setReactCd(e, 'melt', 1.5);
       e.freezeTimer = 0; e.slowTimer = 0;
       RPG.vfx.addShockwave(e.x, e.y, 72, '#fef3c7', 5);
@@ -268,8 +307,8 @@
       return { additiveBonus: 0.45, reacted: 'melt' };
     }
 
-    // 優先級 5：🧲 超導破甲（凍結/減速 + 雷霆 -> 6s 承傷 +22%）
-    if ((e.freezeTimer > 0 || e.slowTimer > 0) && elem === 'lightning' && canReact(e, 'superconduct')) {
+    // 優先級 5：🧲 超導破甲（凍結/減速 + 雷霆；需解鎖「超導破甲」l_syn_b）
+    if ((e.freezeTimer > 0 || e.slowTimer > 0) && elem === 'lightning' && (n.l_syn_b || 0) > 0 && canReact(e, 'superconduct')) {
       setReactCd(e, 'superconduct', 2.0);
       e.slowTimer = 0;
       e.superconductTimer = 6.0;
@@ -279,8 +318,8 @@
       return { additiveBonus: 0, reacted: 'superconduct' };
     }
 
-    // 優先級 6：☁️ 蒸氣迷霧（燃燒 + 寒冰 -> 4s 減速前搖霧區）
-    if (e.burnTimer > 0 && elem === 'frost' && canReact(e, 'steam')) {
+    // 優先級 6：☁️ 蒸氣迷霧（燃燒 + 寒冰；需解鎖「蒸氣迷霧」i_syn_b）
+    if (e.burnTimer > 0 && elem === 'frost' && (n.i_syn_b || 0) > 0 && canReact(e, 'steam')) {
       setReactCd(e, 'steam', 3.0);
       e.burnTimer = 0;
       st.hazards.push({ type: 'steam_fog', x: e.x, y: e.y, r: 120, life: 4.0, maxLife: 4.0 });
@@ -288,19 +327,19 @@
       return { additiveBonus: 0, reacted: 'steam' };
     }
 
-    // 優先級 7：☠️⚡ 神經癱瘓（中毒 + 雷霆）
-    if ((e.poisonTimer || 0) > 0 && elem === 'lightning' && canReact(e, 'neuro')) {
+    // 優先級 7：☠️⚡ 神經癱瘓（中毒 + 雷霆；需解鎖「神經癱瘓」p_syn_a）
+    if ((e.poisonTimer || 0) > 0 && elem === 'lightning' && (n.p_syn_a || 0) > 0 && canReact(e, 'neuro')) {
       setReactCd(e, 'neuro', 2.5);
       e.telegraph = null;
       applyControlledCC(e, 'stunTimer', 1.1);
-      e.poisonTick = 0; // 立刻加速毒傷跳動
+      e.poisonTick = 0;
       RPG.vfx.spawnParticles(e.x, e.y, '#a855f7', 10);
       RPG.vfx.spawnFloat(e.x, e.y - e.r - 28, '☠️⚡ 神經癱瘓!', '#c084fc', { isCrit: true });
       return { additiveBonus: 0, reacted: 'neuro' };
     }
 
-    // 優先級 8：☠️❄️ 凝毒冰晶（中毒 + 寒冰）
-    if ((e.poisonTimer || 0) > 0 && elem === 'frost' && canReact(e, 'toxic_ice')) {
+    // 優先級 8：☠️❄️ 凝毒冰晶（中毒 + 寒冰；需解鎖「凝毒冰晶」i_syn_a）
+    if ((e.poisonTimer || 0) > 0 && elem === 'frost' && (n.i_syn_a || 0) > 0 && canReact(e, 'toxic_ice')) {
       setReactCd(e, 'toxic_ice', 2.5);
       applyControlledCC(e, 'freezeTimer', 1.4);
       e.toxicIce = true;
@@ -308,10 +347,10 @@
       return { additiveBonus: 0, reacted: 'toxic_ice' };
     }
 
-    // 優先級 9：🌀 元素擴散（任意元素狀態 + 疾風）
+    // 優先級 9：🌀 元素擴散（任意元素狀態 + 疾風；需解鎖對應疾風染色連攜）
     if (elem === 'wind' && canReact(e, 'swirl')) {
       const spreadElem = e.burnTimer > 0 ? 'flame' : ((e.poisonTimer || 0) > 0 ? 'poison' : ((e.freezeTimer > 0 || e.slowTimer > 0) ? 'frost' : (e.stunTimer > 0 ? 'lightning' : null)));
-      if (spreadElem) {
+      if (spreadElem && canDyeElement(spreadElem, player)) {
         setReactCd(e, 'swirl', 1.2);
         const rad = 140 + (player.nodes.w_b2 || 0) * 28;
         const swColor = { flame: '#fb923c', frost: '#7dd3fc', lightning: '#fde047', poison: '#4ade80' }[spreadElem];

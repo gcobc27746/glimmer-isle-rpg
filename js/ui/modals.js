@@ -6,6 +6,9 @@
   function closeAllModals() {
     RPG.state.isModalOpen = false;
     RPG.state.selectedGearRef = null;
+    RPG.state.pinnedSkillTooltipId = null;
+    const tt = RPG.$('skill-tooltip');
+    if (tt) { tt.classList.remove('show', 'pinned'); }
     RPG.InputBuffer.clear();
     if (RPG.input && RPG.input.resetJoy) RPG.input.resetJoy();
     ['help-modal', 'skill-modal', 'dialog-modal', 'potion-modal', 'map-modal', 'gear-modal', 'gear-detail-modal'].forEach(id => {
@@ -14,104 +17,239 @@
     });
   }
 
+  // ==================== v1.4.0 Grand Chase 圖示節點式技能樹 ====================
+  const TREE_NODE_POS = {
+    core:    { x: 24,  y: 146 },
+    synCore: { x: 24,  y: 266 },
+    synA:    { x: 164, y: 12  },
+    passA:   { x: 164, y: 104 },
+    passB:   { x: 164, y: 192 },
+    synB:    { x: 164, y: 284 },
+    ultA:    { x: 422, y: 104 },
+    ultB:    { x: 422, y: 192 }
+  };
+
+  function positionTooltip(tt, anchorEl) {
+    if (!tt || !anchorEl) return;
+    const rect = anchorEl.getBoundingClientRect();
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const tw = Math.min(296, vw * 0.86);
+    tt.style.visibility = 'hidden';
+    tt.classList.add('show');
+    const th = tt.offsetHeight || 180;
+    let left = rect.right + 10;
+    if (left + tw > vw - 10) left = rect.left - tw - 10;
+    if (left < 10) left = Math.max(10, (vw - tw) / 2);
+    let top = rect.top - 10;
+    if (top + th > vh - 10) top = vh - th - 10;
+    if (top < 10) top = 10;
+    tt.style.left = Math.round(left) + 'px';
+    tt.style.top = Math.round(top) + 'px';
+    tt.style.visibility = 'visible';
+  }
+
+  function showSkillTooltip(nid, anchorEl, pin) {
+    const tt = RPG.$('skill-tooltip');
+    if (!tt) return;
+    const player = RPG.state.player;
+    const info = RPG.skills.getNodeInfo(nid);
+    if (!info) return;
+    const nd = info.node;
+    const lv = player.nodes[nid] || 0;
+    const reqChk = RPG.skills.checkNodeReqs(nid, player);
+    const downChk = RPG.skills.canDowngradeNode(nid, player);
+    const canUp = reqChk.ok && lv < nd.max && player.sp > 0;
+
+    if (pin) RPG.state.pinnedSkillTooltipId = nid;
+    tt.classList.toggle('pinned', !!RPG.state.pinnedSkillTooltipId);
+
+    let statusCls = 'avail', statusTxt = '可學習';
+    if (lv >= nd.max) { statusCls = 'ok'; statusTxt = '已滿級'; }
+    else if (reqChk.isMutexBlocked) { statusCls = 'lock'; statusTxt = '二選一鎖定'; }
+    else if (!reqChk.ok) { statusCls = 'lock'; statusTxt = '前置未滿足'; }
+    else if (lv > 0) { statusCls = 'ok'; statusTxt = '已學習'; }
+
+    const reqHtml = reqChk.items.length > 0
+      ? '<div class="gc-tt-reqs">' + reqChk.items.map(it =>
+          '<div class="' + (it.met ? 'gc-req-met' : 'gc-req-miss') + '">' +
+          (it.met ? '✓ 已滿足：' : (it.isMutex ? '✗ ' : '✗ 缺少前置：')) + it.label +
+          '</div>'
+        ).join('') + '</div>'
+      : '';
+
+    const kindLabel = nd.isSynergy ? '連攜支線' : (nd.isUlt ? '終極質變（二選一）' : (nd.role === 'core' ? '核心主動技' : '主幹強化'));
+    const cdHtml = nd.cd ? '<span class="num">CD ' + nd.cd.toFixed(1) + 's</span>' : '';
+
+    let actionsHtml = '';
+    if (RPG.state.pinnedSkillTooltipId === nid) {
+      const slotKeys = ['A', 'S', 'D'];
+      const equipBtns = (nd.role === 'core' || nd.isUlt) && (player.nodes[RPG.data.SKILL_TREES[info.elemKey].slotKeys[0]] > 0)
+        ? [0, 1, 2].map(si => {
+            const eq = player.equippedSkills[si] === info.elemKey;
+            return '<button class="' + (eq ? 'btn-primary' : 'btn-secondary') + '" onclick="assignSkillToSlot(' + si + ',\'' + info.elemKey + '\')">裝 ' + slotKeys[si] + (eq ? '✓' : '') + '</button>';
+          }).join('')
+        : '';
+      actionsHtml = '<div class="gc-tt-actions">' +
+        '<button class="btn-primary" ' + (canUp ? '' : 'disabled') + ' onclick="upgradeNode(\'' + nid + '\')">+ 升級</button>' +
+        '<button class="btn-secondary" ' + (downChk.ok ? '' : 'disabled') + ' onclick="downgradeNode(\'' + nid + '\')">- 退點</button>' +
+        equipBtns +
+      '</div>';
+    }
+
+    tt.innerHTML =
+      '<div class="gc-tt-head">' +
+        '<span class="gc-tt-title">' + nd.name + ' <span class="num" style="color:var(--accent);font-size:11px;">(' + lv + '/' + nd.max + ')</span></span>' +
+        '<span class="gc-tt-status ' + statusCls + '">' + statusTxt + '</span>' +
+      '</div>' +
+      '<div class="gc-tt-body">' +
+        '<div class="gc-tt-meta"><span>' + info.elemName + '系・' + kindLabel + '</span>' + cdHtml + '</div>' +
+        reqHtml +
+        '<div class="gc-tt-desc">' + nd.desc + '</div>' +
+        actionsHtml +
+        '<div class="gc-tt-hint">' + (RPG.state.pinnedSkillTooltipId ? '點擊浮窗外任意處關閉' : '點擊圖示可固定並操作，或直接點下方 +/-') + '</div>' +
+      '</div>';
+
+    positionTooltip(tt, anchorEl);
+  }
+
+  window.hideSkillTooltip = function (force) {
+    if (!force && RPG.state.pinnedSkillTooltipId) return;
+    RPG.state.pinnedSkillTooltipId = null;
+    const tt = RPG.$('skill-tooltip');
+    if (tt) tt.classList.remove('show', 'pinned');
+  };
+
+  window.onSkillNodeHover = function (nid, el) {
+    if (RPG.state.pinnedSkillTooltipId) return;
+    showSkillTooltip(nid, el, false);
+  };
+
+  window.onSkillNodeTap = function (nid, el, evt) {
+    if (evt) evt.stopPropagation();
+    if (RPG.state.pinnedSkillTooltipId === nid) {
+      window.hideSkillTooltip(true);
+    } else {
+      showSkillTooltip(nid, el, true);
+    }
+  };
+
   function renderSkillModal() {
     const $ = RPG.$;
     const st = RPG.state;
     const player = st.player;
     const SKILL_TREES = RPG.data.SKILL_TREES;
-
     const tab = st.currentSkillTab;
-    $('modal-sp').textContent = player.sp;
-    ['flame', 'frost', 'lightning', 'wind', 'poison', 'earth'].forEach(t => {
-      const el = $('tab-' + t);
-      if (!el) return;
-      el.classList.toggle('active', t === tab);
-      const pts = RPG.skills.getTreePoints(t, player);
-      const ptsEl = el.querySelector('.tab-pts');
-      if (ptsEl) {
-        ptsEl.textContent = pts.spent + '/' + pts.max;
-        ptsEl.classList.toggle('has-pts', pts.spent > 0);
-      }
-    });
+    const tree = SKILL_TREES[tab];
 
-    // 動態「本系連攜」膠囊列
-    const comboEl = $('skill-combo-bar');
-    if (comboEl) {
-      const combos = RPG.skills.getElementCombos(tab);
-      const elemCol = RPG.skills.getSkillColor(tab);
-      comboEl.style.borderLeftColor = elemCol;
-      comboEl.innerHTML =
-        '<div class="combo-bar-head">本系可觸發連攜</div>' +
-        '<div class="combo-pill-row">' +
-        combos.map(c => '<span class="combo-pill" style="color:' + c.color + ';background:' + c.bg + ';">' + c.text + '</span>').join('') +
-        '</div>';
+    if ($('sk-lv-badge')) $('sk-lv-badge').textContent = 'Lv.' + player.level;
+    if ($('sk-elem-title')) {
+      $('sk-elem-title').textContent = tree.name + '系技能樹';
+      $('sk-elem-title').style.color = tree.color;
+    }
+    if ($('sk-elem-sub')) $('sk-elem-sub').textContent = tree.subtitle;
+    $('modal-sp').textContent = player.sp;
+    if ($('modal-sp-used')) $('modal-sp-used').textContent = RPG.skills.getTotalSpentSp(player);
+
+    // 1. 左側 6 大元素直排頁籤
+    const leftTabsEl = $('gc-left-tabs');
+    if (leftTabsEl) {
+      leftTabsEl.innerHTML = ['flame', 'frost', 'lightning', 'wind', 'poison', 'earth'].map(t => {
+        const tr = SKILL_TREES[t];
+        const pts = RPG.skills.getTreePoints(t, player);
+        return '<button id="tab-' + t + '" class="gc-vtab' + (t === tab ? ' active' : '') + '" style="--tab-col:' + tr.color + ';" onclick="switchSkillTab(\'' + t + '\')">' +
+          '<span class="gc-vtab-dot" style="background:' + tr.color + ';"></span>' +
+          '<span class="gc-vtab-name">' + tr.name + '</span>' +
+          '<span class="gc-vtab-pts' + (pts.spent > 0 ? ' has-pts' : '') + '">' + pts.spent + '/' + pts.max + '</span>' +
+        '</button>';
+      }).join('');
     }
 
-    const tree = SKILL_TREES[tab];
-    const keys = Object.keys(tree.nodes);
-    const t1 = keys[0], t2a = keys[1], t2b = keys[2], t3a = keys[3], t3b = keys[4];
-    const meta = RPG.skills.getSkillMeta(tab);
-    const coreUnlocked = (player.nodes[t1] || 0) > 0;
+    // 2. 中央 508x364 精簡圖像連線樹（實線主幹匯集二選一 ＋ 金虛線岔出連攜）
+    const ks = tree.slotKeys;
+    const coreId = ks[0], synCoreId = ks[1], a2Id = ks[2], synAId = ks[3], b2Id = ks[4], synBId = ks[5], a3Id = ks[6], b3Id = ks[7];
+    const coreOn = (player.nodes[coreId] || 0) > 0;
+    const a2On = (player.nodes[a2Id] || 0) > 0;
+    const b2On = (player.nodes[b2Id] || 0) > 0;
+    const a3On = (player.nodes[a3Id] || 0) > 0;
+    const b3On = (player.nodes[b3Id] || 0) > 0;
+    const anyPassOn = a2On || b2On;
 
-    const mkCard = (id, isCore) => {
-      const nd = tree.nodes[id], lv = player.nodes[id] || 0;
-      const isMutexBlocked = !!(nd.mutex && (player.nodes[nd.mutex] || 0) > 0);
-      const locked = (nd.req && !(player.nodes[nd.req] > 0)) || isMutexBlocked;
-      const cls = lv >= nd.max ? 'maxed' : (lv > 0 ? 'unlocked' : (locked ? 'locked' : ''));
+    const cSpineOn = tree.color;
+    const cSpineOff = 'rgba(239,233,222,0.16)';
+    const cForkOn = '#e0a44b';
+    const cForkOff = 'rgba(224,164,75,0.34)';
 
-      let extraHtml = '';
-      if (isCore) {
-        const cdBadge = meta ? '<span class="node-cd">CD ' + meta.cd.toFixed(1) + 's</span>' : '';
-        const slotKeys = ['A', 'S', 'D'];
-        const equipBar = coreUnlocked
-          ? '<div class="quick-equip-row" onclick="event.stopPropagation()">' +
-              '<span class="qe-lbl">裝備至</span>' +
-              [0, 1, 2].map(si => {
-                const eq = player.equippedSkills[si] === tab;
-                return '<button class="qe-btn' + (eq ? ' equipped' : '') + '" onclick="assignSkillToSlot(' + si + ',\'' + tab + '\')">' + slotKeys[si] + ' 槽' + (eq ? ' ✓' : '') + '</button>';
-              }).join('') +
-            '</div>'
-          : '';
-        return '<div class="node-card node-core ' + cls + '" onclick="upgradeNode(\'' + id + '\')">' +
-          '<div class="node-head-line">' +
-            '<span class="node-ico" style="color:' + RPG.skills.getSkillColor(tab) + ';">' + RPG.skills.getSkillSvg(tab) + '</span>' +
-            '<span class="node-name">' + nd.name + '</span><span class="node-lv">(' + lv + '/' + nd.max + ')</span>' + cdBadge +
-          '</div>' +
-          '<div class="node-desc">' + nd.desc + '</div>' + equipBar + '</div>';
-      }
-      if (isMutexBlocked) {
-        extraHtml = '<div class="mutex-locked-tag">已選另一分支</div>';
-      }
-      return '<div class="node-card ' + cls + '" onclick="upgradeNode(\'' + id + '\')">' +
-        '<div class="node-name">' + nd.name + '<span class="node-lv">(' + lv + '/' + nd.max + ')</span></div>' +
-        '<div class="node-desc">' + nd.desc + '</div>' + extraHtml + '</div>';
-    };
+    const synCoreChk = RPG.skills.checkNodeReqs(synCoreId, player);
+    const synAChk = RPG.skills.checkNodeReqs(synAId, player);
+    const synBChk = RPG.skills.checkNodeReqs(synBId, player);
 
-    const t2aOn = (player.nodes[t2a] || 0) > 0;
-    const t2bOn = (player.nodes[t2b] || 0) > 0;
-    const t3aOn = (player.nodes[t3a] || 0) > 0;
-    const t3bOn = (player.nodes[t3b] || 0) > 0;
+    const svgLines =
+      '<svg class="gc-conn-svg" viewBox="0 0 508 364">' +
+        // 主幹背景淡區
+        '<rect x="10" y="96" width="488" height="170" rx="8" fill="' + tree.color + '" opacity="0.05"/>' +
+        // 核心 -> 強化A / 強化B
+        '<path d="M76 172 H120 V130 H164" fill="none" stroke="' + (coreOn ? cSpineOn : cSpineOff) + '" stroke-width="2.5"/>' +
+        '<path d="M76 172 H120 V218 H164" fill="none" stroke="' + (coreOn ? cSpineOn : cSpineOff) + '" stroke-width="2.5"/>' +
+        // 強化A & 強化B 雙線匯集至中央「二選一」菱形 (318, 174)
+        '<path d="M216 130 H272 V174 H292" fill="none" stroke="' + (a2On ? cSpineOn : cSpineOff) + '" stroke-width="2.5"/>' +
+        '<path d="M216 218 H272 V174 H292" fill="none" stroke="' + (b2On ? cSpineOn : cSpineOff) + '" stroke-width="2.5"/>' +
+        // 二選一菱形 -> 終極A / 終極B（選定一邊後另一邊改虛線變暗）
+        '<path d="M344 174 H384 V130 H422" fill="none" stroke="' + (b3On ? cSpineOff : (a3On ? '#fde047' : (anyPassOn ? cSpineOn : cSpineOff))) + '" stroke-width="' + (a3On ? '3' : '2.2') + '"' + (b3On ? ' stroke-dasharray="4 4"' : '') + '/>' +
+        '<path d="M344 174 H384 V218 H422" fill="none" stroke="' + (a3On ? cSpineOff : (b3On ? '#fde047' : (anyPassOn ? cSpineOn : cSpineOff))) + '" stroke-width="' + (b3On ? '3' : '2.2') + '"' + (a3On ? ' stroke-dasharray="4 4"' : '') + '/>' +
+        // 中央二選一菱形
+        '<polygon points="318,154 346,174 318,194 290,174" fill="#1b1916" stroke="' + (anyPassOn ? '#e0a44b' : '#52525b') + '" stroke-width="1.8"/>' +
+        '<text x="318" y="178" text-anchor="middle" style="font:700 9.5px Noto Sans TC,sans-serif;fill:' + (anyPassOn ? '#fde047' : '#827b70') + ';">二選一</text>' +
+        // 3 條金虛線連攜支線（從核心下岔、強化A上岔、強化B下岔）
+        '<line x1="50" y1="216" x2="50" y2="266" stroke="' + (synCoreChk.ok ? cForkOn : cForkOff) + '" stroke-width="2" stroke-dasharray="4 3"/>' +
+        '<line x1="190" y1="104" x2="190" y2="82" stroke="' + (synAChk.ok ? cForkOn : cForkOff) + '" stroke-width="2" stroke-dasharray="4 3"/>' +
+        '<line x1="190" y1="262" x2="190" y2="284" stroke="' + (synBChk.ok ? cForkOn : cForkOff) + '" stroke-width="2" stroke-dasharray="4 3"/>' +
+      '</svg>';
 
-    $('skill-tree-content').innerHTML =
-      '<svg class="tree-svg" viewBox="0 0 300 190" preserveAspectRatio="none">' +
-      '<line x1="150" y1="36" x2="75" y2="88" stroke="' + (t2aOn ? 'rgba(224,164,75,0.65)' : 'rgba(239,233,222,0.16)') + '" stroke-width="1.6"/>' +
-      '<line x1="150" y1="36" x2="225" y2="88" stroke="' + (t2bOn ? 'rgba(224,164,75,0.65)' : 'rgba(239,233,222,0.16)') + '" stroke-width="1.6"/>' +
-      '<line x1="75" y1="104" x2="75" y2="152" stroke="' + (t3aOn ? 'rgba(224,164,75,0.75)' : 'rgba(239,233,222,0.16)') + '" stroke-width="1.6"/>' +
-      '<line x1="225" y1="104" x2="225" y2="152" stroke="' + (t3bOn ? 'rgba(224,164,75,0.75)' : 'rgba(239,233,222,0.16)') + '" stroke-width="1.6"/>' +
-      '</svg><div class="tree-grid">' +
-      '<div class="tree-tier" style="justify-content:center;">' + mkCard(t1, true) + '</div>' +
-      '<div class="tree-tier">' + mkCard(t2a, false) + mkCard(t2b, false) + '</div>' +
-      '<div class="tree-tier tree-tier-mutex">' + mkCard(t3a, false) + '<span class="mutex-pill">二選一</span>' + mkCard(t3b, false) + '</div></div>';
+    const nodesHtml = ks.map(nid => {
+      const nd = tree.nodes[nid];
+      const pos = TREE_NODE_POS[nd.role];
+      const lv = player.nodes[nid] || 0;
+      const reqChk = RPG.skills.checkNodeReqs(nid, player);
+      const downChk = RPG.skills.canDowngradeNode(nid, player);
+      const disabled = (!reqChk.ok && lv === 0) || reqChk.isMutexBlocked;
+      const canPlus = reqChk.ok && lv < nd.max && player.sp > 0;
+      const borderCol = nd.isSynergy ? '#e0a44b' : (nd.isUlt ? '#fde047' : tree.color);
+      const bgCol = nd.isSynergy ? '#241c11' : tree.bg;
+      const lvText = nd.max > 1 ? (lv + '/' + nd.max) : (lv > 0 ? 'Lv1' : '0/1');
 
+      return '<div id="gc-node-' + nid + '" class="gc-node' + (disabled ? ' disabled' : '') + (lv > 0 ? ' invested' : '') + '" style="left:' + pos.x + 'px;top:' + pos.y + 'px;--node-bg:' + bgCol + ';--node-border:' + borderCol + ';">' +
+        '<div class="gc-node-tile" onmouseenter="onSkillNodeHover(\'' + nid + '\',this)" onmouseleave="hideSkillTooltip(false)" onclick="onSkillNodeTap(\'' + nid + '\',this,event)">' +
+          RPG.skills.getNodePictorialSvg(nid) +
+          (nd.isSynergy ? '<span class="gc-syn-tag">連攜</span>' : '') +
+          '<span class="gc-lv-badge">' + lvText + '</span>' +
+        '</div>' +
+        '<div class="gc-pm-row">' +
+          '<button class="gc-pm-btn plus" ' + (canPlus ? '' : 'disabled') + ' onclick="event.stopPropagation();upgradeNode(\'' + nid + '\')" title="投入 1 點 SP">+</button>' +
+          '<button class="gc-pm-btn" ' + (downChk.ok ? '' : 'disabled') + ' onclick="event.stopPropagation();downgradeNode(\'' + nid + '\')" title="退回 1 點 SP">-</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    $('skill-tree-content').innerHTML = '<div class="gc-canvas-inner">' + svgLines + nodesHtml + '</div>';
+
+    // 3. 右側直排 A / S / D 技能配置欄
     const slotKeyLabels = ['A', 'S', 'D'];
     $('skill-slot-bar').innerHTML = player.equippedSkills.map((sk, i) => {
       const m = sk ? RPG.skills.getSkillMeta(sk) : null;
-      const col = m ? m.color : 'transparent';
-      return '<button class="slot-chip" style="--slot-col:' + col + ';" onclick="cycleSkillSlot(' + i + ')">' +
-        '<span class="keycap">' + slotKeyLabels[i] + '</span>' +
-        (m ? '<span class="slot-svg" style="color:' + m.color + ';">' + m.svg + '</span><span>' + m.name + '</span>' : '<span style="color:var(--text-muted);">空槽</span>') +
+      const col = m ? m.color : 'rgba(239,233,222,0.16)';
+      const pic = sk ? RPG.skills.getActiveSkillPictorialSvg(sk, player) : '<span style="color:var(--text-muted);font-size:18px;">＋</span>';
+      return '<button class="gc-slot-item" style="--slot-col:' + col + ';" onclick="cycleSkillSlot(' + i + ')" title="點選切換 ' + slotKeyLabels[i] + ' 槽技能">' +
+        '<div class="gc-slot-box"><span class="gc-slot-key">' + slotKeyLabels[i] + '</span>' + pic + '</div>' +
+        '<span class="gc-slot-name">' + (m ? m.name : '空槽') + '</span>' +
       '</button>';
     }).join('');
+
+    // 若手機版固定著某個 Tooltip，同步刷新它的數字與按鈕狀態
+    if (st.pinnedSkillTooltipId) {
+      const anchor = $('gc-node-' + st.pinnedSkillTooltipId);
+      if (anchor) showSkillTooltip(st.pinnedSkillTooltipId, anchor.querySelector('.gc-node-tile'), true);
+      else window.hideSkillTooltip(true);
+    }
   }
 
   function openNpcDialog(npc) {
@@ -152,12 +290,100 @@
     RPG.SoundFX.play('ui');
   };
 
+  // ==================== 可隱藏開發者測試點數區 ====================
+  const DEV_HIDDEN_KEY = 'glimmer_dev_panel_hidden';
+  let helpTapCount = 0;
+  let helpTapResetTimer = null;
+
+  function syncDevPanelVisibility() {
+    const el = RPG.$('dev-test-panel');
+    if (!el) return;
+    const isHidden = localStorage.getItem(DEV_HIDDEN_KEY) === '1';
+    el.classList.toggle('hidden', isHidden);
+  }
+
+  window.hideDevPanel = function () {
+    localStorage.setItem(DEV_HIDDEN_KEY, '1');
+    syncDevPanelVisibility();
+    RPG.SoundFX.play('ui');
+    RPG.vfx.showToast('已隱藏測試點數區（連點指南標題 5 次可再次顯示）', '#e0a44b');
+  };
+
+  window.onHelpTitleTap = function () {
+    helpTapCount++;
+    if (helpTapResetTimer) clearTimeout(helpTapResetTimer);
+    helpTapResetTimer = setTimeout(() => { helpTapCount = 0; }, 2200);
+    if (helpTapCount >= 5) {
+      helpTapCount = 0;
+      const wasHidden = localStorage.getItem(DEV_HIDDEN_KEY) === '1';
+      localStorage.setItem(DEV_HIDDEN_KEY, wasHidden ? '0' : '1');
+      syncDevPanelVisibility();
+      RPG.SoundFX.play('levelup');
+      RPG.vfx.showToast(wasHidden ? '已重新開啟測試點數工具' : '已隱藏測試點數工具', '#fde047');
+    }
+  };
+
+  window.devGrantSp = function (amount) {
+    RPG.state.player.sp += amount;
+    RPG.SoundFX.play('coin');
+    RPG.vfx.showToast('測試獲得 +' + amount + ' SP（目前 ' + RPG.state.player.sp + ' SP）', '#fde047');
+    RPG.ui.updateHUD();
+    RPG.save.saveGame();
+  };
+
+  window.devGrantGold = function (amount) {
+    RPG.state.player.gold += amount;
+    RPG.SoundFX.play('coin');
+    RPG.vfx.showToast('測試獲得 +' + amount + ' 金幣', '#fde047');
+    RPG.ui.updateHUD();
+    RPG.save.saveGame();
+  };
+
+  window.devLevelUp = function (levels) {
+    const p = RPG.state.player;
+    for (let i = 0; i < levels; i++) {
+      if (p.level >= 100) break;
+      p.level++;
+      p.sp += 1;
+      p.baseMaxHp += 18;
+      p.baseAtk += 4;
+      p.baseDef += 1;
+      p.maxExp = Math.round(55 + Math.pow(p.level, 2.05) * 14);
+    }
+    RPG.equipment.recalcPlayerStats(p);
+    p.hp = p.maxHp;
+    RPG.SoundFX.play('levelup');
+    RPG.vfx.showToast('測試升級至 Lv.' + p.level + '（+' + levels + ' SP）', '#4cc38a');
+    RPG.ui.updateHUD();
+    RPG.save.saveGame();
+  };
+
+  window.devUnlockAllSkills = function () {
+    const p = RPG.state.player;
+    Object.keys(RPG.data.SKILL_TREES).forEach(ek => {
+      const tr = RPG.data.SKILL_TREES[ek];
+      Object.keys(tr.nodes).forEach(nid => {
+        const nd = tr.nodes[nid];
+        // 終極二選一預設解鎖 A 分支，留 B 互斥示範（玩家可自由退點改選 B）
+        if (nd.role === 'ultB') { p.nodes[nid] = 0; return; }
+        p.nodes[nid] = nd.max;
+      });
+    });
+    if (!p.equippedSkills[1]) p.equippedSkills[1] = 'flame';
+    if (!p.equippedSkills[2]) p.equippedSkills[2] = 'poison';
+    RPG.SoundFX.play('levelup');
+    RPG.vfx.showToast('已一鍵解鎖全部 6 元素核心、強化與 18 項連攜！', '#4cc38a');
+    RPG.ui.updateHUD();
+    RPG.save.saveGame();
+  };
+
   window.openHelpModal = function () {
     closeAllModals();
     RPG.state.isModalOpen = true;
     RPG.SoundFX.play('ui');
     RPG.$('opt-shake').checked = !!RPG.state.a11y.screenShake;
     RPG.$('opt-reduced').checked = !!RPG.state.a11y.reducedMotion;
+    syncDevPanelVisibility();
     RPG.$('help-modal').classList.add('open');
   };
 
@@ -185,6 +411,7 @@
 
   window.switchSkillTab = function (tab) {
     RPG.state.currentSkillTab = tab;
+    window.hideSkillTooltip(true);
     RPG.SoundFX.play('ui');
     renderSkillModal();
   };
@@ -192,17 +419,51 @@
   window.upgradeNode = function (nid) {
     const st = RPG.state;
     const player = st.player;
-    const tree = RPG.data.SKILL_TREES[st.currentSkillTab], nd = tree.nodes[nid];
+    const info = RPG.skills.getNodeInfo(nid);
+    if (!info) return;
+    const nd = info.node;
     const cur = player.nodes[nid] || 0;
-    if (player.sp <= 0 || cur >= nd.max) return;
-    if (nd.req && (player.nodes[nd.req] || 0) <= 0) { RPG.vfx.showToast('請先點亮前置技能！', '#fca5a5'); return; }
-    if (nd.mutex && (player.nodes[nd.mutex] || 0) > 0) { RPG.vfx.showToast('同階終極質變僅能二選一！', '#fca5a5'); return; }
-    player.sp--; player.nodes[nid] = cur + 1;
-    if (nd.tier === 1 && !player.equippedSkills.includes(st.currentSkillTab)) {
+    if (cur >= nd.max) return;
+    const reqChk = RPG.skills.checkNodeReqs(nid, player);
+    if (!reqChk.ok) {
+      const miss = reqChk.items.find(it => !it.met);
+      RPG.vfx.showToast(miss ? ('尚未滿足：' + miss.label) : '請先點亮前置技能', '#fca5a5');
+      return;
+    }
+    if (player.sp <= 0) {
+      RPG.vfx.showToast('剩餘 SP 不足', '#fca5a5');
+      return;
+    }
+    player.sp--;
+    player.nodes[nid] = cur + 1;
+    if (nd.role === 'core' && !player.equippedSkills.includes(info.elemKey)) {
       const emptyIdx = player.equippedSkills.indexOf(null);
-      if (emptyIdx !== -1) player.equippedSkills[emptyIdx] = st.currentSkillTab;
+      if (emptyIdx !== -1) player.equippedSkills[emptyIdx] = info.elemKey;
     }
     RPG.SoundFX.play('levelup');
+    renderSkillModal();
+    RPG.ui.updateHUD();
+    RPG.save.saveGame();
+  };
+
+  window.downgradeNode = function (nid) {
+    const player = RPG.state.player;
+    const info = RPG.skills.getNodeInfo(nid);
+    if (!info) return;
+    const chk = RPG.skills.canDowngradeNode(nid, player);
+    if (!chk.ok) {
+      RPG.vfx.showToast('無法退點：' + chk.reason, '#fca5a5');
+      return;
+    }
+    player.nodes[nid] = Math.max(0, (player.nodes[nid] || 0) - 1);
+    player.sp++;
+    // 若把核心技退回 0 級，自動從 A/S/D 槽位卸除該技能
+    if (info.node.role === 'core' && player.nodes[nid] === 0) {
+      for (let i = 0; i < 3; i++) {
+        if (player.equippedSkills[i] === info.elemKey) player.equippedSkills[i] = null;
+      }
+    }
+    RPG.SoundFX.play('ui');
     renderSkillModal();
     RPG.ui.updateHUD();
     RPG.save.saveGame();

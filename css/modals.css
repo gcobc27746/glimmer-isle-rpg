@@ -942,3 +942,585 @@
   .tree-grid { gap: 8px; }
   .node-card { padding: 6px; }
 }
+
+/* ==================== v1.4.0 圖示節點式 6 元素技能樹 (Grand Chase 風格) ==================== */
+.gc-skill-card {
+  max-width: 748px;
+  padding: 12px;
+  gap: 8px;
+  overflow: visible;
+}
+
+.gc-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-hair);
+  flex-wrap: wrap;
+}
+
+.gc-char-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gc-elem-heading {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.gc-elem-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.gc-elem-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.gc-sp-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-hair);
+  border-radius: var(--radius-md);
+  padding: 4px 10px;
+}
+
+.gc-sp-pair {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+}
+
+.gc-sp-lbl {
+  color: var(--text-muted);
+}
+
+.gc-sp-val {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.gc-reset-btn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(224, 90, 90, 0.42);
+  background: rgba(224, 90, 90, 0.14);
+  color: #f2a2a2;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.gc-reset-btn:hover {
+  background: rgba(224, 90, 90, 0.24);
+}
+
+.gc-body {
+  display: grid;
+  grid-template-columns: 64px 1fr 84px;
+  gap: 8px;
+  align-items: stretch;
+  min-height: 368px;
+}
+
+/* 左側直排 6 元素頁籤 */
+.gc-left-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gc-vtab {
+  flex: 1;
+  min-height: 52px;
+  padding: 4px 2px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hair);
+  background: var(--bg-raised);
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+.gc-vtab:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.gc-vtab.active {
+  background: var(--bg-deep);
+  border-color: var(--tab-col, var(--accent));
+  color: var(--text-primary);
+  box-shadow: inset 2px 0 0 var(--tab-col, var(--accent));
+}
+
+.gc-vtab-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.gc-vtab-name {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.gc-vtab-pts {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 9px;
+  color: var(--text-muted);
+}
+
+.gc-vtab-pts.has-pts {
+  color: var(--accent);
+}
+
+/* 中央精簡圖像樹盤 */
+.gc-tree-board {
+  background: #131518;
+  border: 1px solid var(--border-hair);
+  border-radius: var(--radius-lg);
+  overflow-x: auto;
+  overflow-y: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+
+.gc-canvas-inner {
+  position: relative;
+  width: 508px;
+  height: 364px;
+  flex-shrink: 0;
+}
+
+.gc-conn-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* 單一圖像節點方塊（52x52 圖示 + +/- 迷你列，零冗長文字） */
+.gc-node {
+  position: absolute;
+  width: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  z-index: 2;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.gc-node.disabled {
+  opacity: 0.36;
+}
+
+.gc-node-tile {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-md);
+  background: var(--node-bg, var(--bg-raised));
+  border: 1.5px solid var(--node-border, var(--border-strong));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+.gc-node.invested .gc-node-tile {
+  border-width: 2px;
+  box-shadow: 0 0 0 1px rgba(239, 233, 222, 0.14);
+}
+
+.gc-node.disabled .gc-node-tile {
+  border-style: dashed;
+  border-color: #52525b;
+  background: #161513;
+}
+
+.gc-node-tile:hover {
+  transform: scale(1.04);
+}
+
+.node-pic-svg {
+  width: 40px;
+  height: 40px;
+  display: block;
+}
+
+.gc-syn-tag {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: rgba(17, 16, 14, 0.9);
+  color: #fde047;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1.1;
+  pointer-events: none;
+}
+
+.gc-lv-badge {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(12, 11, 9, 0.9);
+  border: 1px solid rgba(239, 233, 222, 0.18);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--accent);
+  line-height: 1.1;
+  pointer-events: none;
+}
+
+.gc-node.disabled .gc-lv-badge {
+  color: var(--text-muted);
+}
+
+.gc-pm-row {
+  display: flex;
+  gap: 4px;
+  width: 52px;
+}
+
+.gc-pm-btn {
+  flex: 1;
+  height: 15px;
+  border-radius: 3px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-raised);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.gc-pm-btn.plus {
+  background: #2b4e73;
+  border-color: rgba(125, 211, 252, 0.35);
+}
+
+.gc-pm-btn.plus:hover:not(:disabled) {
+  background: #376595;
+}
+
+.gc-pm-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+  background: var(--bg-card);
+  color: var(--text-muted);
+}
+
+/* 右側直排 A / S / D 技能配置欄 */
+.gc-right-dock {
+  background: #131518;
+  border: 1px solid var(--border-hair);
+  border-radius: var(--radius-lg);
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.gc-dock-head {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.gc-slot-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  align-items: center;
+  flex: 1;
+  justify-content: center;
+}
+
+.gc-slot-item {
+  position: relative;
+  width: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--text-primary);
+}
+
+.gc-slot-box {
+  position: relative;
+  width: 50px;
+  height: 50px;
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  border: 1.5px solid var(--slot-col, var(--border-strong));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gc-slot-key {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--bg-deep);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gc-slot-name {
+  font-size: 10px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gc-dock-tip {
+  font-size: 10px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.gc-footer-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.35;
+}
+
+/* 浮動技能詳情卡（PC Hover / 手機點擊固定顯示） */
+.gc-tooltip {
+  display: none;
+  position: fixed;
+  z-index: 95;
+  width: min(296px, 86vw);
+  background: rgba(20, 18, 15, 0.97);
+  border: 1.5px solid var(--accent-border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.gc-tooltip.show {
+  display: block;
+}
+
+.gc-tooltip.pinned {
+  pointer-events: auto;
+}
+
+.gc-tt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: rgba(224, 164, 75, 0.14);
+  border-bottom: 1px solid var(--border-hair);
+}
+
+.gc-tt-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.gc-tt-status {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+.gc-tt-status.ok { background: rgba(76, 195, 138, 0.18); color: #8ee5bc; }
+.gc-tt-status.lock { background: rgba(224, 90, 90, 0.18); color: #f2a2a2; }
+.gc-tt-status.avail { background: rgba(224, 164, 75, 0.2); color: var(--accent); }
+
+.gc-tt-body {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.gc-tt-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.gc-tt-reqs {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-deep);
+  border: 1px solid var(--border-hair);
+  font-size: 11px;
+}
+
+.gc-req-met { color: var(--positive); }
+.gc-req-miss { color: #f2a2a2; font-weight: 700; }
+
+.gc-tt-desc {
+  color: var(--text-primary);
+  line-height: 1.5;
+  font-size: 12px;
+}
+
+.gc-tt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-hair);
+}
+
+.gc-tt-actions button {
+  flex: 1;
+  min-width: 62px;
+  height: 28px;
+  font-size: 11px;
+  padding: 0 6px;
+}
+
+.gc-tt-hint {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+/* 可隱藏開發者測試點數區（位於 #help-modal 內） */
+.dev-test-panel {
+  background: var(--bg-deep);
+  border: 1px dashed var(--accent-border);
+  border-radius: var(--radius-lg);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dev-test-panel.hidden {
+  display: none;
+}
+
+.dev-test-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dev-test-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.dev-hide-btn {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.dev-hide-btn:hover {
+  color: var(--text-primary);
+}
+
+.dev-test-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.dev-btn {
+  height: 30px;
+  font-size: 11px;
+}
+
+.dev-btn-wide {
+  grid-column: 1 / -1;
+}
+
+/* 窄螢幕／手機橫式對 Grand Chase 技能樹的響應式適配 */
+@media (max-width: 680px) {
+  .gc-skill-card { max-width: 96vw; padding: 10px; }
+  .gc-body { grid-template-columns: 52px 1fr 68px; gap: 6px; }
+  .gc-tree-board { justify-content: flex-start; }
+  .gc-slot-box { width: 44px; height: 44px; }
+  .gc-slot-box .node-pic-svg { width: 34px; height: 34px; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .gc-skill-card { max-width: 96vw; max-height: 94vh; padding: 8px 10px; gap: 6px; overflow-y: auto; }
+  .gc-top-bar { padding-bottom: 6px; }
+  .gc-elem-sub, .gc-footer-hint { display: none; }
+  .gc-body { min-height: 290px; }
+  .gc-vtab { min-height: 44px; }
+}

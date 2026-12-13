@@ -146,13 +146,36 @@
         mask.style.setProperty('--cd-pct', Math.min(100, Math.round((cd / maxCd) * 100)) + '%');
       }
       let comboReady = false;
+      const n = player.nodes || {};
       if (sk && cd <= 0) {
-        if (sk === 'flame' && (hasPoisonPool || hasPillar || hasTornado || nearFrozen || nearPoisoned)) comboReady = true;
-        else if (sk === 'lightning' && (hasPillar || hasTornado || nearBurning || nearFrozen || nearPoisoned)) comboReady = true;
-        else if (sk === 'frost' && (hasTornado || nearBurning || nearPoisoned)) comboReady = true;
-        else if (sk === 'wind' && (nearBurning || nearFrozen || nearPoisoned)) comboReady = true;
-        else if (sk === 'whirlwind' && (nearFrozen || hasPillar)) comboReady = true;
-        else if (sk === 'poison' && hasTornado) comboReady = true;
+        if (sk === 'flame' && (
+          ((n.f_syn_core || 0) > 0 && (hasPoisonPool || nearPoisoned)) ||
+          ((n.f_syn_a || 0) > 0 && hasPillar) ||
+          ((n.w_syn_core || 0) > 0 && hasTornado) ||
+          ((n.f_syn_b || 0) > 0 && nearFrozen)
+        )) comboReady = true;
+        else if (sk === 'lightning' && (
+          ((n.l_syn_a || 0) > 0 && hasPillar) ||
+          ((n.w_syn_a || 0) > 0 && hasTornado) ||
+          ((n.l_syn_core || 0) > 0 && nearBurning) ||
+          ((n.l_syn_b || 0) > 0 && nearFrozen) ||
+          ((n.p_syn_a || 0) > 0 && nearPoisoned)
+        )) comboReady = true;
+        else if (sk === 'frost' && (
+          ((n.w_syn_a || 0) > 0 && hasTornado) ||
+          ((n.i_syn_b || 0) > 0 && nearBurning) ||
+          ((n.i_syn_a || 0) > 0 && nearPoisoned)
+        )) comboReady = true;
+        else if (sk === 'wind' && (
+          ((n.w_syn_core || 0) > 0 && nearBurning) ||
+          ((n.w_syn_a || 0) > 0 && nearFrozen) ||
+          ((n.w_syn_b || 0) > 0 && nearPoisoned)
+        )) comboReady = true;
+        else if (sk === 'whirlwind' && (
+          ((n.i_syn_core || 0) > 0 && nearFrozen) ||
+          ((n.e_syn_core || 0) > 0 && hasPillar)
+        )) comboReady = true;
+        else if (sk === 'poison' && (n.w_syn_b || 0) > 0 && hasTornado) comboReady = true;
       }
       if (sBtn) sBtn.classList.toggle('combo-ready', comboReady);
     }
@@ -181,7 +204,7 @@
         pl.tick -= dt;
         if (pl.tick <= 0) {
           if (pl.mode === 'magma') {
-            pl.tick = 1.0;
+            pl.tick = (player.nodes.e_syn_a || 0) > 0 ? 0.75 : 1.0;
             let best = null, bd = 260;
             enemies.forEach(e => { if (e.alive) { const d = Math.hypot(e.x - pl.x, e.y - pl.y); if (d < bd) { bd = d; best = e; } } });
             if (best) {
@@ -189,7 +212,7 @@
               st.projectiles.push({ fromPlayer: true, element: 'flame', isReaction: true, x: pl.x, y: pl.y, vx: Math.cos(a) * 320, vy: Math.sin(a) * 320, r: 8, color: '#f97316', dmg: player.atk * 0.55, poiseDmg: 12, life: 0.9, burn: true });
             }
           } else {
-            pl.tick = 0.8;
+            pl.tick = (player.nodes.e_syn_a || 0) > 0 ? 0.60 : 0.8;
             enemies.forEach(e => {
               if (e.alive && Math.hypot(e.x - pl.x, e.y - pl.y) <= 155) {
                 st.bolts.push({ x1: pl.x, y1: pl.y - 16, x2: e.x, y2: e.y, life: 0.2, color: '#fde047' });
@@ -415,7 +438,7 @@
         e.poisonTimer -= dt; e.poisonTick -= dt;
         if (e.poisonTick <= 0) {
           e.poisonTick = 0.80;
-          const pMult = 0.30 + (player.nodes.p_a2 || 0) * 0.10;
+          const pMult = (0.30 + (player.nodes.p_a2 || 0) * 0.10) * ((e.freezeTimer > 0 && (player.nodes.p_syn_b || 0) > 0) ? 1.25 : 1.0);
           combat.damageEnemy(e, Math.max(4, player.atk * pMult), '#4ade80', { isDot: true, prefix: '☠️' });
           if (!e.alive) return;
         }

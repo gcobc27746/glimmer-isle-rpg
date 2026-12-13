@@ -32,12 +32,12 @@
       affixCds: { ember_burst: 0, shatter_cd: 0, cryo_aegis: 0, storm_caller: 0, breaker_surge: 0 },
       openedChests: [],
       nodes: {
-        f_core:0,f_a2:0,f_a3:0,f_b2:0,f_b3:0,
-        i_core:0,i_a2:0,i_a3:0,i_b2:0,i_b3:0,
-        l_core:0,l_a2:0,l_a3:0,l_b2:0,l_b3:0,
-        w_core:0,w_a2:0,w_a3:0,w_b2:0,w_b3:0,
-        p_core:0,p_a2:0,p_a3:0,p_b2:0,p_b3:0,
-        e_core:0,e_a2:0,e_a3:0,e_b2:0,e_b3:0
+        f_core:0,f_syn_core:0,f_a2:0,f_syn_a:0,f_b2:0,f_syn_b:0,f_a3:0,f_b3:0,
+        i_core:0,i_syn_core:0,i_a2:0,i_syn_a:0,i_b2:0,i_syn_b:0,i_a3:0,i_b3:0,
+        l_core:0,l_syn_core:0,l_a2:0,l_syn_a:0,l_b2:0,l_syn_b:0,l_a3:0,l_b3:0,
+        w_core:0,w_syn_core:0,w_a2:0,w_syn_a:0,w_b2:0,w_syn_b:0,w_a3:0,w_b3:0,
+        p_core:0,p_syn_core:0,p_a2:0,p_syn_a:0,p_b2:0,p_syn_b:0,p_a3:0,p_b3:0,
+        e_core:0,e_syn_core:0,e_a2:0,e_syn_a:0,e_b2:0,e_syn_b:0,e_a3:0,e_b3:0
       },
       equippedSkills: ['whirlwind', null, null],
       cds: { whirlwind: 0, flame: 0, frost: 0, lightning: 0, wind: 0, poison: 0, earth: 0, dodge: 0 },
@@ -62,6 +62,7 @@
     gameTime: 0,
     isModalOpen: false,
     currentSkillTab: 'flame',
+    pinnedSkillTooltipId: null,
     worldMapZoom: 1,
     worldMapPanX: 0,
     worldMapPanY: 0,
