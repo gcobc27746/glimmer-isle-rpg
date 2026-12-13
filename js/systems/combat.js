@@ -461,11 +461,13 @@
         const tx = player.x + player.dirX * 115, ty = player.y + player.dirY * 115;
         const rad = (n.w_a3 > 0 ? 155 : 120) + n.w_a2 * 18;
         const dur = (n.w_a3 > 0 ? 5.0 : 4.2) + n.w_a2 * 0.5;
-        st.hazards.push({
+        const tor = {
           type: 'tornado', x: tx, y: ty, r: rad, life: dur, maxLife: dur,
           tick: 0.25, dmg: player.atk * 0.35, color: '#5eead4',
           dyedElement: null, isVacuum: n.w_a3 > 0
-        });
+        };
+        st.hazards.push(tor);
+        if (RPG.reactions && RPG.reactions.onHazardCreated) RPG.reactions.onHazardCreated(tor);
         vfx.spawnFloat(player.x, player.y - 30, n.w_a3 > 0 ? '🌀 真空風暴!' : '🌪️ 疾風龍捲!', '#5eead4');
       }
     } else if (sk === 'poison') {

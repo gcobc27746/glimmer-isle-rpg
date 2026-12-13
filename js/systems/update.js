@@ -176,6 +176,7 @@
           ((n.e_syn_core || 0) > 0 && hasPillar)
         )) comboReady = true;
         else if (sk === 'poison' && (n.w_syn_b || 0) > 0 && hasTornado) comboReady = true;
+        else if (sk === 'earth' && (n.e_syn_b || 0) > 0 && (hasPoisonPool || hasTornado)) comboReady = true;
       }
       if (sBtn) sBtn.classList.toggle('combo-ready', comboReady);
     }
@@ -331,7 +332,9 @@
         if (st.hazards[k].type === 'poison_pool') { poolCount++; if (oldestIdx === -1) oldestIdx = k; }
       }
       if (poolCount >= 2 && oldestIdx !== -1) st.hazards.splice(oldestIdx, 1);
-      st.hazards.push({ type: 'poison_pool', x: px, y: py, r: rad || 88, life: 6.0, maxLife: 6.0, tick: 0.1 });
+      const pool = { type: 'poison_pool', x: px, y: py, r: rad || 88, life: 6.0, maxLife: 6.0, tick: 0.1 };
+      st.hazards.push(pool);
+      if (RPG.reactions && RPG.reactions.onHazardCreated) RPG.reactions.onHazardCreated(pool);
     };
 
     for (let i = st.projectiles.length - 1; i >= 0; i--) {
@@ -587,7 +590,12 @@
 
     for (let i = st.particles.length - 1; i >= 0; i--) { const p = st.particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; if (p.life <= 0) st.particles.splice(i, 1); }
     for (let i = st.floatingTexts.length - 1; i >= 0; i--) { const f = st.floatingTexts[i]; f.y += f.vy * dt; f.life -= dt; if (f.life <= 0) st.floatingTexts.splice(i, 1); }
-    for (let i = st.shockwaves.length - 1; i >= 0; i--) { const s = st.shockwaves[i]; s.life -= dt; s.r = s.maxR * (1 - s.life / s.maxLife); if (s.life <= 0) st.shockwaves.splice(i, 1); }
+    for (let i = st.shockwaves.length - 1; i >= 0; i--) {
+      const s = st.shockwaves[i]; s.life -= dt;
+      const prog = 1 - Math.max(0, s.life / s.maxLife);
+      s.r = s.implode ? Math.max(8, s.maxR * (1 - prog)) : (s.maxR * prog);
+      if (s.life <= 0) st.shockwaves.splice(i, 1);
+    }
     for (let i = st.bolts.length - 1; i >= 0; i--) { st.bolts[i].life -= dt; if (st.bolts[i].life <= 0) st.bolts.splice(i, 1); }
     for (let i = st.afterimages.length - 1; i >= 0; i--) { st.afterimages[i].life -= dt; if (st.afterimages[i].life <= 0) st.afterimages.splice(i, 1); }
 

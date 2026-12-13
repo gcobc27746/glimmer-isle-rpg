@@ -179,7 +179,7 @@
       rDummy.freezeTimer = 2.0;
       const pHs12 = st.hitStopTimer, pTr12 = st.camera.trauma;
       const pf12 = st.floatingTexts.length, pp12 = st.particles.length, ps12 = st.shockwaves.length;
-      const pb12 = (st.pixelBursts || []).length;
+      const pb12 = (st.pixelBursts || []).length, pBolt12 = st.bolts.length, pHaz12 = st.hazards.length;
 
       // 未點「碎冰共振」時不得觸發碎冰斬
       st.player.nodes.i_syn_core = 0;
@@ -196,6 +196,16 @@
       RPG.reactions.shatterPillar(testPil);
       if (RPG.world.isBlocked(px12, py12, 17)) errs.push('石柱碎裂移除異常');
 
+      // 驗證「裂地聚能 / 裂地毒湧」：遠離聚落座標測試，不影響村內木樁
+      st.player.nodes.e_syn_b = 1;
+      const farPil = RPG.reactions.spawnPillar(99500, 99500, 24);
+      const testPool = { type: 'poison_pool', x: 99580, y: 99500, r: 88, life: 5.0, maxLife: 6.0, tick: 0.5 };
+      st.hazards.push(testPool);
+      const pullOk = RPG.reactions.onHazardCreated(testPool);
+      if (!pullOk || testPool.life <= 5.0) errs.push('裂地毒湧連攜異常');
+      const farIdx = st.pillars.indexOf(farPil);
+      if (farIdx !== -1) st.pillars.splice(farIdx, 1);
+
       st.player.nodes.w_syn_core = 1;
       st.player.nodes.w_syn_a = 1;
       const fakeTor = { x: 99500, y: 99500, r: 100, dyedElement: null };
@@ -206,6 +216,7 @@
       st.player.nodes = savedNodes;
       st.hitStopTimer = pHs12; st.camera.trauma = pTr12;
       st.floatingTexts.length = pf12; st.particles.length = pp12; st.shockwaves.length = ps12;
+      st.bolts.length = pBolt12; st.hazards.length = pHaz12;
       if (st.pixelBursts) st.pixelBursts.length = pb12;
     }
 

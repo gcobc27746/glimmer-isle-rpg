@@ -52,6 +52,89 @@
     }
   }
 
+  // 【連攜支線】裂地聚能 / 裂地毒湧：石柱與附近毒池／龍捲共鳴，將敵人強力彈入中心並造成聚能震傷
+  function triggerEarthPullSynergy(px, py, targetHaz) {
+    const st = RPG.state;
+    const player = st.player;
+    if (!targetHaz || (player.nodes.e_syn_b || 0) <= 0) return false;
+    if (targetHaz.lastEarthPullAt && (st.gameTime - targetHaz.lastEarthPullAt) < 0.45) return false;
+    targetHaz.lastEarthPullAt = st.gameTime;
+
+    const isPoison = targetHaz.type === 'poison_pool';
+    const col = isPoison ? '#4ade80' : '#5eead4';
+    const pullRad = (targetHaz.r || 90) + 140;
+
+    if (isPoison) {
+      targetHaz.life = Math.min((targetHaz.maxLife || 6.0) + 2.0, targetHaz.life + 2.0);
+    }
+
+    RPG.SoundFX.play('stagger');
+    RPG.vfx.addTrauma(0.30);
+    // 能量地脈連線（石柱 -> 毒池／龍捲中心）
+    st.bolts.push({ x1: px, y1: py, x2: targetHaz.x, y2: targetHaz.y, life: 0.42, color: col });
+    // 外圈向內收縮的聚能環 + 中心爆閃環
+    RPG.vfx.addShockwave(targetHaz.x, targetHaz.y, pullRad, col, 7, { implode: true, duration: 0.42 });
+    RPG.vfx.addShockwave(targetHaz.x, targetHaz.y, (targetHaz.r || 90) + 24, '#fde68a', 5, { duration: 0.32 });
+    if (RPG.pixelfx && isPoison) {
+      RPG.pixelfx.spawnBurst(targetHaz.x, targetHaz.y, 'poison_blast', 2.8, '#4ade80');
+    }
+
+    // 向中心聚攏的粒子流
+    for (let i = 0; i < 14; i++) {
+      const a = (Math.PI * 2 / 14) * i + Math.random() * 0.25;
+      const dist = pullRad * (0.75 + Math.random() * 0.25);
+      const sx = targetHaz.x + Math.cos(a) * dist;
+      const sy = targetHaz.y + Math.sin(a) * dist;
+      const spd = dist / 0.38;
+      st.particles.push({
+        x: sx, y: sy,
+        vx: -Math.cos(a) * spd, vy: -Math.sin(a) * spd,
+        r: 4, color: col, life: 0.38, maxLife: 0.38, star: i % 2 === 0
+      });
+    }
+
+    RPG.vfx.spawnFloat(
+      targetHaz.x,
+      targetHaz.y - 34,
+      isPoison ? '🪨☠️ 裂地毒湧!' : '🪨🌪️ 裂地聚能!',
+      col,
+      { isCrit: true }
+    );
+
+    getNearbyEnemies(targetHaz.x, targetHaz.y, pullRad).forEach(e => {
+      const dx = targetHaz.x - e.x, dy = targetHaz.y - e.y, d = Math.hypot(dx, dy) || 1;
+      if (!e.isDummy && d > 18) {
+        const pullV = Math.min(480, Math.max(260, d * 2.9));
+        e.knockX += (dx / d) * pullV;
+        e.knockY += (dy / d) * pullV;
+      }
+      if (isPoison) {
+        e.poisonTimer = Math.max(e.poisonTimer || 0, 5.0 + (player.nodes.p_a2 || 0) * 1.2);
+      }
+      RPG.combat.damageEnemy(
+        e,
+        player.atk * 0.85,
+        col,
+        Object.assign({ poiseDmg: 20, prefix: isPoison ? '🪨☠️' : '🪨🌪️' }, REACTION_OPTS)
+      );
+    });
+    return true;
+  }
+
+  // 當毒池剛落地或龍捲剛生成時，若附近已有近期升起的石柱，也自動銜接觸發「裂地聚能」
+  function onHazardCreated(hazard) {
+    const st = RPG.state;
+    const player = st.player;
+    if (!hazard || (hazard.type !== 'poison_pool' && hazard.type !== 'tornado')) return false;
+    if ((player.nodes.e_syn_b || 0) <= 0) return false;
+    const nearPillar = st.pillars.find(pl =>
+      Math.hypot(pl.x - hazard.x, pl.y - hazard.y) <= 280 &&
+      (pl.maxLife - pl.life) <= 2.2
+    );
+    if (nearPillar) return triggerEarthPullSynergy(nearPillar.x, nearPillar.y, hazard);
+    return false;
+  }
+
   // 1. 召喚大地石柱（場上最多同時 2 根，持續 8 秒，可擋怪擋箭；含「裂地聚能」連攜支線）
   function spawnPillar(x, y, r) {
     const st = RPG.state;
@@ -69,17 +152,16 @@
     RPG.vfx.addShockwave(x, y, 58, '#94a3b8', 5);
     spawnShards(x, y, '#cbd5e1', 7, 'rock');
 
-    // 【連攜支線】裂地聚能：在龍捲風或毒池附近升起石柱時，將周圍敵人彈向該場地中心集中
+    // 【連攜支線】裂地聚能：在龍捲風或毒池附近（280px）升起石柱時，將周圍敵人彈向該場地中心集中並觸發震波
     if ((player.nodes.e_syn_b || 0) > 0) {
-      const targetHaz = st.hazards.find(h => (h.type === 'tornado' || h.type === 'poison_pool') && Math.hypot(h.x - x, h.y - y) <= 220);
-      if (targetHaz) {
-        RPG.vfx.spawnFloat(x, y - 30, '🪨🌀 裂地聚能!', '#5eead4', { isCrit: true });
-        RPG.vfx.addShockwave(targetHaz.x, targetHaz.y, targetHaz.r + 30, '#5eead4', 5);
-        getNearbyEnemies(targetHaz.x, targetHaz.y, targetHaz.r + 120).forEach(e => {
-          const dx = targetHaz.x - e.x, dy = targetHaz.y - e.y, d = Math.hypot(dx, dy) || 1;
-          if (d > 24) { e.knockX += (dx / d) * 165; e.knockY += (dy / d) * 165; }
-        });
-      }
+      let bestHaz = null, bestD = 280;
+      st.hazards.forEach(h => {
+        if (h.type === 'tornado' || h.type === 'poison_pool') {
+          const d = Math.hypot(h.x - x, h.y - y);
+          if (d <= bestD) { bestD = d; bestHaz = h; }
+        }
+      });
+      if (bestHaz) triggerEarthPullSynergy(x, y, bestHaz);
     }
     return p;
   }
@@ -400,6 +482,8 @@
   RPG.reactions = {
     applyControlledCC,
     spawnShards,
+    triggerEarthPullSynergy,
+    onHazardCreated,
     spawnPillar,
     shatterPillar,
     detonatePoisonPool,

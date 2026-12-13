@@ -63,8 +63,18 @@
     });
   }
 
-  function addShockwave(x, y, maxR, color, lw) {
-    RPG.state.shockwaves.push({ x, y, r: 10, maxR, color, lw: lw || 5, life: 0.3, maxLife: 0.3 });
+  function addShockwave(x, y, maxR, color, lw, opts) {
+    const o = opts || {};
+    const dur = o.duration || 0.3;
+    const implode = !!o.implode;
+    RPG.state.shockwaves.push({
+      x, y,
+      r: implode ? maxR : 10,
+      maxR, color,
+      lw: lw || 5,
+      life: dur, maxLife: dur,
+      implode
+    });
   }
 
   function showToast(msg, color) {

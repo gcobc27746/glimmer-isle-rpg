@@ -277,7 +277,7 @@
         e_core: {
           role: 'core', name: '大地石柱', max: 1, cd: 4.8, reqAll: [],
           desc: '召喚 8 秒實體阻隔石柱，可卡住怪物走位並格擋敵方投射物（場上最多 2 根）。',
-          pic: '<polygon points="12,11 20,7 28,11 28,29 20,33 12,29" fill="#57534e" stroke="#d6d3d1" stroke-width="2"/><polyline points="16,13 20,20 24,16 M20,20 18,28" fill="none" stroke="#1c1917" stroke-width="1.8"/>'
+          pic: '<polygon points="12,11 20,7 28,11 28,29 20,33 12,29" fill="#57534e" stroke="#d6d3d1" stroke-width="2"/><path d="M16 13 L20 20 L24 16 M20 20 L18 28" fill="none" stroke="#1c1917" stroke-width="1.8"/>'
         },
         e_syn_core: {
           role: 'synCore', isSynergy: true, name: '碎柱飛石', max: 1, reqAll: ['e_core'],
@@ -301,7 +301,7 @@
         },
         e_syn_b: {
           role: 'synB', isSynergy: true, name: '裂地聚能', max: 1, reqAll: ['e_b2'], reqAny: ['w_core', 'p_core'],
-          desc: '在龍捲風或毒池附近升起石柱時，震波會將外圍敵人向場地中心彈入集中。',
+          desc: '在龍捲風或毒池附近（280px）升起石柱時，以地脈震波將外圍敵人彈入中心並造成 0.85× 聚能震傷；連攜毒池時額外觸發「裂地毒湧」，強制範圍中毒並延長毒池 2 秒。',
           pic: '<circle cx="20" cy="20" r="14" fill="none" stroke="#a8a29e" stroke-width="2" stroke-dasharray="5 3"/><path d="M8 20 L15 20 M32 20 L25 20 M20 8 L20 15 M20 32 L20 25" stroke="#5eead4" stroke-width="2.2" stroke-linecap="round"/><circle cx="20" cy="20" r="4" fill="#d6d3d1"/>'
         },
         e_a3: {
