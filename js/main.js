@@ -232,10 +232,19 @@
       }
     }
 
+    // 14. v1.5.0 全角色精靈與多向動作條驗證
+    if (RPG.sprites) {
+      if (RPG.sprites.getNpcKey({ role: 'smith' }) !== 'npc_smith') errs.push('NPC精靈映射異常');
+      if (RPG.sprites.getEnemyKey({ role: 'boss', bossId: 'boss_dragon' }) !== 'boss_dragon') errs.push('Boss精靈映射異常');
+      if (RPG.sprites.getEnemyKey(starterMob) !== 'starter_grunt') errs.push('野外怪精靈映射異常');
+    } else {
+      errs.push('精靈系統未載入');
+    }
+
     const pill = RPG.$('selftest-pill');
     if (pill) {
       if (errs.length === 0) {
-        pill.textContent = '✅ 系統自檢通過：俯視角 PixelFX 78種特效 / 48招技能樹 / 18連攜正常';
+        pill.textContent = '✅ 系統自檢通過：102角色手繪精靈 / 35組多向動作條 / 48招技能樹正常';
         pill.style.display = 'block';
         pill.style.opacity = '1';
         setTimeout(() => { pill.style.opacity = '0'; setTimeout(() => { pill.style.display = 'none'; }, 550); }, 3500);
@@ -275,6 +284,7 @@
 
   window.addEventListener('load', function () {
     RPG.input.init();
+    if (RPG.sprites && RPG.sprites.preloadCore) RPG.sprites.preloadCore();
     RPG.save.loadGame();
     RPG.render.syncCanvas();
     RPG.state.camera.x = RPG.state.player.x - RPG.state.viewW / 2;

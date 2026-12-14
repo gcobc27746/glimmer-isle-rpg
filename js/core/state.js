@@ -19,7 +19,7 @@
 
   RPG.createDefaultPlayer = function () {
     return {
-      x: 0, y: 65, r: 17, speed: 230, baseSpeed: 230, dirX: 0, dirY: 1,
+      x: 0, y: 65, r: 17, speed: 230, baseSpeed: 230, dirX: 1, dirY: 0, isMoving: false, castAnimTimer: 0,
       respawnX: 0, respawnY: 65, respawnName: '微光村',
       level: 1, exp: 0, maxExp: 55,
       hp: 100, maxHp: 100, baseMaxHp: 100, shield: 0, shieldTimer: 0,

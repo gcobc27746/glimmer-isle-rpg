@@ -32,6 +32,7 @@
       isBoss: true, isElite: true, isSecret: !!def.isSecret,
       r: def.r, color: def.color, stroke: def.stroke, badge: def.ico, label: def.name,
       dangerLv: def.dangerLv, behavior: 'aggressive', style: 'boss',
+      facingX: 1, facingY: 0, isMoving: false, attackAnimTimer: 0, animPhase: Math.random() * 6.28,
       defRate: def.defRate, auraR: 0,
       provoked: false, alive: true, respawnTimer: 0,
       hp: def.hp, maxHp: def.hp, displayHp: def.hp, hpDelayTimer: 0,

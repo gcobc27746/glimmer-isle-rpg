@@ -349,6 +349,7 @@
     if (!sk || player.cds[sk] > 0 || player.hitstunTimer > 0) return;
     const meta = RPG.skills.getSkillMeta(sk);
     player.cds[sk] = meta.cd;
+    player.castAnimTimer = 0.26;
     if (RPG.equipment && RPG.equipment.hasAffix('volt_overdrive')) {
       player.buffs.voltOverdrive = 4.0;
     }

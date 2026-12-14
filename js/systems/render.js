@@ -16,69 +16,101 @@
 
   function drawEnemySilhouette(e, flash) {
     const ctx = RPG.dom.ctx;
+    const isBoss = e.role === 'boss';
+    const isDummy = e.role === 'dummy';
+
+    // 1. 腳底接觸陰影與職能／精英／首領低調底盤環（取代粗糙多邊形＋Emoji）
+    const shRx = isBoss ? e.r * 1.15 : (e.r * 0.96);
+    const shRy = shRx * 0.42;
+    ctx.fillStyle = 'rgba(8, 16, 12, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(0, e.r * 0.72, shRx, shRy, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (isBoss) {
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(0, e.r * 0.72, shRx * 1.18, shRy * 1.18, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (e.isElite) {
+      ctx.strokeStyle = 'rgba(216, 180, 254, 0.85)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, e.r * 0.72, shRx * 1.14, shRy * 1.14, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (e.role === 'tank') {
+      ctx.strokeStyle = 'rgba(147, 197, 253, 0.62)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, e.r * 0.72, shRx * 1.08, shRy * 1.08, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (e.role === 'leader') {
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, e.r * 0.72, shRx * 1.12, shRy * 1.12, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (e.role === 'sniper') {
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(240, 171, 252, 0.58)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, e.r * 0.72, shRx * 1.10, shRy * 1.10, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2. 繪製去背手繪奇幻角色小圖（自動偵測單張／5 格小怪動作條／6 格 Boss 動作條）
+    if (RPG.sprites) {
+      let drawSize = 52;
+      if (isBoss) drawSize = Math.round(e.r * 2.95);
+      else if (isDummy) drawSize = 58;
+      else if (e.role === 'swarm') drawSize = 44;
+      else if (e.role === 'tank') drawSize = 66;
+      else if (e.role === 'leader') drawSize = 58;
+      else drawSize = 52;
+      if (e.isElite && !isBoss) drawSize = Math.round(drawSize * 1.18);
+
+      ctx.save();
+      ctx.translate(0, e.r * 0.76);
+      const ok = RPG.sprites.drawSprite(ctx, RPG.sprites.getEnemyKey(e), drawSize, {
+        dx: isDummy ? 1 : (e.facingX !== undefined ? e.facingX : 1),
+        dy: isDummy ? 0 : (e.facingY || 0),
+        isMoving: !isDummy && !!e.isMoving,
+        isAttacking: !isDummy && (e.attackAnimTimer || 0) > 0,
+        isWindup: !isDummy && !!e.telegraph,
+        flash,
+        phase: e.animPhase || 0,
+        footOffset: 6
+      });
+      ctx.restore();
+
+      if (ok) {
+        // 精英怪保留原造型＋頭頂精緻小金冠，不再用 👹 蓋住本體
+        if (e.isElite && !isBoss) {
+          const cy = -drawSize * 0.56;
+          ctx.fillStyle = '#fde047';
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(-7, cy + 4); ctx.lineTo(-8, cy - 3); ctx.lineTo(-3, cy + 1);
+          ctx.lineTo(0, cy - 5); ctx.lineTo(3, cy + 1); ctx.lineTo(8, cy - 3);
+          ctx.lineTo(7, cy + 4); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+        }
+        return;
+      }
+    }
+
+    // 載入完成前的極簡幾何佔位（無 Emoji）
     ctx.fillStyle = (flash && !RPG.state.a11y.reducedMotion) ? '#ffffff' : e.color;
     ctx.strokeStyle = e.stroke;
     ctx.lineWidth = e.isElite ? 3 : 2;
-    if (e.role === 'dummy') {
-      // 木樁十字支架與標靶剪影
-      ctx.fillStyle = (flash && !RPG.state.a11y.reducedMotion) ? '#ffffff' : '#78350f';
-      ctx.fillRect(-e.r * 1.1, -6, e.r * 2.2, 8);
-      ctx.fillRect(-4, -e.r * 1.05, 8, e.r * 2.1);
-      ctx.fillStyle = (flash && !RPG.state.a11y.reducedMotion) ? '#ffffff' : '#b45309';
-      ctx.beginPath(); ctx.arc(0, 0, e.r * 0.88, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.font = '16px sans-serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('🎯', 0, 1);
-      return;
-    }
-    if (e.role === 'boss') {
-      // 區域首領十芒星冠剪影與外圍威壓光環
-      ctx.beginPath();
-      for (let i = 0; i < 10; i++) {
-        const rad = i % 2 === 0 ? e.r * 1.12 : e.r * 0.82;
-        const a = (Math.PI / 5) * i - Math.PI / 2;
-        const px = Math.cos(a) * rad, py = Math.sin(a) * rad;
-        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.font = '24px sans-serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(e.badge, 0, 1);
-      return;
-    }
     ctx.beginPath();
-    if (e.role === 'swarm') {
-      // 銳利菱形三角剪影
-      ctx.moveTo(0, -e.r * 1.15); ctx.lineTo(e.r * 1.05, 0); ctx.lineTo(0, e.r * 1.15); ctx.lineTo(-e.r * 1.05, 0); ctx.closePath();
-    } else if (e.role === 'tank') {
-      // 厚重八角重甲剪影
-      for (let i = 0; i < 8; i++) {
-        const a = (Math.PI / 4) * i + Math.PI / 8;
-        const px = Math.cos(a) * e.r, py = Math.sin(a) * e.r;
-        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-    } else if (e.role === 'sniper') {
-      // 修長菱鏡剪影
-      ctx.moveTo(0, -e.r * 1.3); ctx.lineTo(e.r * 0.85, 0); ctx.lineTo(0, e.r * 1.3); ctx.lineTo(-e.r * 0.85, 0); ctx.closePath();
-    } else if (e.role === 'leader') {
-      // 六角王冠剪影
-      for (let i = 0; i < 6; i++) {
-        const a = (Math.PI / 3) * i - Math.PI / 6;
-        const px = Math.cos(a) * e.r, py = Math.sin(a) * e.r;
-        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-    } else {
-      // 近戰雜兵圓盾戰士剪影
-      ctx.arc(0, 0, e.r, 0, Math.PI * 2);
-    }
+    ctx.arc(0, 0, e.r, 0, Math.PI * 2);
     ctx.fill(); ctx.stroke();
-
-    ctx.font = (e.role === 'tank' ? '18px' : '14px') + ' sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(e.badge, 0, 1);
   }
 
   // 依怪物與玩家等級差決定顏色（紅：極危險 / 橘：具挑戰 / 綠：匹配 / 灰黑：碾壓）
@@ -402,12 +434,31 @@
         }
       });
       ch.npcs.forEach(n => {
-        ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.stroke();
-        ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(n.emoji, n.x, n.y + 1);
-        ctx.font = 'bold 10px sans-serif'; ctx.fillStyle = '#f8fafc';
-        ctx.fillText(n.name, n.x, n.y - n.r - 8);
+        const nearNpc = Math.hypot(player.x - n.x, player.y - n.y) <= 85;
+        ctx.fillStyle = 'rgba(8, 16, 12, 0.36)';
+        ctx.beginPath(); ctx.ellipse(n.x, n.y + n.r * 0.74, 17, 7, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = nearNpc ? '#fde047' : 'rgba(56, 189, 248, 0.55)';
+        ctx.lineWidth = nearNpc ? 2.2 : 1.5;
+        ctx.beginPath(); ctx.ellipse(n.x, n.y + n.r * 0.74, 19, 8.5, 0, 0, Math.PI * 2); ctx.stroke();
+
+        let drawn = false;
+        if (RPG.sprites) {
+          ctx.save();
+          ctx.translate(n.x, n.y + n.r * 0.78);
+          drawn = RPG.sprites.drawSprite(ctx, RPG.sprites.getNpcKey(n), 56, {
+            dx: player.x - n.x, dy: 0, isMoving: false, footOffset: 6
+          });
+          ctx.restore();
+        }
+        if (!drawn) {
+          ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.stroke();
+        }
+        ctx.font = 'bold 10.5px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(9, 13, 22, 0.85)';
+        ctx.strokeText(n.name, n.x, n.y - n.r - 18);
+        ctx.fillStyle = nearNpc ? '#fde047' : '#f8fafc';
+        ctx.fillText(n.name, n.x, n.y - n.r - 18);
       });
     });
 
@@ -529,11 +580,11 @@
       if (e.isDummy) {
         const recent = (st.gameTime - e.lastHitTime) <= 5.5 && (e.lastHit > 0 || e.dps5s > 0);
         const txt = recent
-          ? ('🎯 單擊 ' + e.lastHit + ' ｜ 5s DPS ' + e.dps5s.toFixed(1))
-          : '🎯 傷害測試木樁';
+          ? ('單擊 ' + e.lastHit + ' ｜ 5s DPS ' + e.dps5s.toFixed(1))
+          : '傷害測試木樁';
         ctx.font = 'bold 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
         const tw = ctx.measureText(txt).width + 14;
-        const px = e.x - tw / 2, py = e.y - e.r - 32;
+        const px = e.x - tw / 2, py = e.y - e.r - 38;
         ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
         ctx.fillRect(px, py, tw, 17);
         ctx.strokeStyle = recent ? '#fbbf24' : 'rgba(255,255,255,0.22)';
@@ -554,7 +605,8 @@
 
       // 雙層延遲扣血條 + 左側等級差色碼標籤（紅／橘／綠／黑灰）
       const bw = (e.isBoss || e.isElite || e.role === 'tank') ? 48 : 34;
-      const bx = e.x - bw / 2, by = e.y - e.r - 13;
+      const barLift = e.isBoss ? (e.r * 1.45 + 16) : (e.r + (e.role === 'tank' ? 24 : 18));
+      const bx = e.x - bw / 2, by = e.y - barLift;
       ctx.fillStyle = 'rgba(15,23,42,0.88)'; ctx.fillRect(bx, by, bw, 5);
       ctx.fillStyle = '#fef08a'; ctx.fillRect(bx + 1, by + 1, (bw - 2) * Math.max(0, e.displayHp / e.maxHp), 3);
       ctx.fillStyle = (e.behavior === 'neutral' && !e.provoked) ? '#38bdf8' : '#ef4444';
@@ -600,11 +652,32 @@
     ctx.save();
     ctx.translate(player.x + pShake, player.y + player.r);
     ctx.scale(player.scaleX, player.scaleY);
-    ctx.translate(0, -player.r);
-    ctx.fillStyle = (pFlash && !st.a11y.reducedMotion) ? '#ffffff' : '#0284c7';
-    ctx.beginPath(); ctx.arc(0, 0, player.r, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = player.invulnTimer > 0 ? '#6ee7b7' : '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
-    ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(player.dirX * 4, player.dirY * 4, 9, 0, Math.PI * 2); ctx.fill();
+
+    // 主角腳底接觸陰影與微光辨識圈
+    ctx.fillStyle = 'rgba(8, 16, 12, 0.38)';
+    ctx.beginPath(); ctx.ellipse(0, -2, 16, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = player.invulnTimer > 0 ? '#6ee7b7' : 'rgba(224, 164, 75, 0.72)';
+    ctx.lineWidth = player.invulnTimer > 0 ? 2.4 : 1.6;
+    ctx.beginPath(); ctx.ellipse(0, -2, 18.5, 8, 0, 0, Math.PI * 2); ctx.stroke();
+
+    let heroDrawn = false;
+    if (RPG.sprites) {
+      heroDrawn = RPG.sprites.drawSprite(ctx, 'player', 56, {
+        dx: player.dirX,
+        dy: player.dirY,
+        isMoving: !!player.isMoving || player.dodgeTimer > 0,
+        isAttacking: player.atkTimer > 0 || player.spinTimer > 0 || (player.castAnimTimer || 0) > 0,
+        flash: pFlash,
+        footOffset: 5
+      });
+    }
+    if (!heroDrawn) {
+      ctx.translate(0, -player.r);
+      ctx.fillStyle = (pFlash && !st.a11y.reducedMotion) ? '#ffffff' : '#0284c7';
+      ctx.beginPath(); ctx.arc(0, 0, player.r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = player.invulnTimer > 0 ? '#6ee7b7' : '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(player.dirX * 4, player.dirY * 4, 9, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
 
     // 7. PixelFX 前景層（斬擊、旋風前層、火球/風刃/毒彈、石柱與熔岩火盆/特拉斯線圈、雷雲、全元素交互爆發、動態像素電弧與異常狀態）

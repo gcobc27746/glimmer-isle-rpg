@@ -270,6 +270,24 @@
   color: var(--text-primary);
   text-align: center;
   margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.hud-mini-avatar {
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background-color: rgba(17, 16, 14, 0.72);
+  border: 1px solid var(--accent-border);
+  background-size: auto 100%;
+  background-position: 0 center;
+  background-repeat: no-repeat;
+  flex-shrink: 0;
+  vertical-align: middle;
 }
 
 /* Toast 與自檢膠囊 */

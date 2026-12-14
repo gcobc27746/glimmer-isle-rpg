@@ -260,7 +260,9 @@
     closeAllModals();
     RPG.state.isModalOpen = true;
     RPG.SoundFX.play('ui');
-    $('dialog-title').textContent = npc.name;
+    const npcKey = RPG.sprites ? RPG.sprites.getNpcKey(npc) : '';
+    const npcAv = npcKey ? '<span class="hud-mini-avatar" style="background-image:url(\'' + RPG.sprites.getAvatarUrl(npcKey) + '\');"></span>' : '';
+    $('dialog-title').innerHTML = npcAv + '<span>' + npc.name + '</span>';
     const body = $('dialog-body'), acts = $('dialog-actions');
     acts.innerHTML = '';
     if (npc.role === 'elder') {

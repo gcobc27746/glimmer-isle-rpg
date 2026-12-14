@@ -153,13 +153,14 @@
 
     return {
       x, y, homeX: x, homeY: y,
-      role, squadId,
+      role, themeKey, squadId,
       r: isElite ? cfg.r + 4 : cfg.r,
       color: isElite ? '#7e22ce' : theme.color,
       stroke: isElite ? '#fde047' : theme.stroke,
       badge: isElite ? '👹' : theme.badge,
       label: (isElite ? '精英' : '') + theme.label,
       dangerLv, isElite: !!isElite,
+      facingX: 1, facingY: 0, isMoving: false, attackAnimTimer: 0, animPhase: Math.random() * 6.28,
       behavior: isNeutral ? 'neutral' : 'aggressive',
       style: cfg.style,
       defRate: cfg.defRate,

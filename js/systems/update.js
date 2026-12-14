@@ -26,6 +26,7 @@
     if (player.hitstunTimer > 0) player.hitstunTimer = Math.max(0, player.hitstunTimer - dt);
     if (player.atkTimer > 0) player.atkTimer -= dt;
     if (player.atkCd > 0) player.atkCd -= dt;
+    if ((player.castAnimTimer || 0) > 0) player.castAnimTimer = Math.max(0, player.castAnimTimer - dt);
     if (player.spinTimer > 0) player.spinTimer -= dt;
     if (player.invulnTimer > 0) player.invulnTimer -= dt;
     if (player.bufferRingTimer > 0) player.bufferRingTimer -= dt;
@@ -55,7 +56,9 @@
     }
 
     // 閃避衝刺位移或常規移動
+    player.isMoving = false;
     if (player.dodgeTimer > 0) {
+      player.isMoving = true;
       player.dodgeTimer -= dt;
       if (Math.random() < 0.7) st.afterimages.push({ x: player.x, y: player.y, r: player.r, life: 0.18, maxLife: 0.18 });
       if (!isBlocked(player.x + player.dodgeVx * dt, player.y, player.r)) player.x += player.dodgeVx * dt;
@@ -66,6 +69,7 @@
       if (joy.active) { mx = joy.dx; my = joy.dy; }
       const mag = Math.hypot(mx, my);
       if (mag > 0.08) {
+        player.isMoving = true;
         const nx = mx / Math.max(1, mag), ny = my / Math.max(1, mag);
         player.dirX = nx; player.dirY = ny;
         const roadMult = (RPG.terrain && RPG.terrain.isOnRoad(player.x, player.y)) ? 1.12 : 1.0;
@@ -547,8 +551,12 @@
       }
 
       // 若正在執行攻擊前搖預警（Pre-Attack Telegraph；身處蒸氣迷霧內前搖變慢 30%）
+      e.isMoving = false;
+      if ((e.attackAnimTimer || 0) > 0) e.attackAnimTimer = Math.max(0, e.attackAnimTimer - dt);
       if (e.telegraph) {
         const tg = e.telegraph;
+        const ptx = player.x - e.x, pty = player.y - e.y, ptd = Math.hypot(ptx, pty) || 1;
+        e.facingX = ptx / ptd; e.facingY = pty / ptd;
         const inFog = st.hazards.some(h => h.type === 'steam_fog' && Math.hypot(e.x - h.x, e.y - h.y) <= h.r);
         tg.timer += dt * (e.buffedByLeader ? 1.2 : 1.0) * (inFog ? 0.70 : 1.0);
         // 狙擊線在前搖最後 0.15s 前會追蹤玩家，最後 0.15s 鎖定方向讓玩家閃避
@@ -556,6 +564,7 @@
           tg.ang = Math.atan2(player.y - e.y, player.x - e.x);
         }
         if (tg.timer >= tg.maxTimer) {
+          e.attackAnimTimer = 0.30;
           // 前搖結束瞬間結算傷害
           if (tg.type === 'line') {
             st.projectiles.push({
@@ -594,11 +603,13 @@
       if (e.atkCd > 0) e.atkCd -= dt;
 
       if (hostile && d < (e.isBoss ? 460 : 350)) {
+        if (d > 4) { e.facingX = dx / d; e.facingY = dy / d; }
         if (e.style === 'boss') {
           // 區域 Boss 多招式輪替 AI
           const pat = e.patterns[e.patternIdx % e.patterns.length];
           const desiredDist = pat === 'multi_line' ? 240 : (pat === 'nova_slam' ? 140 : 112);
           if (d > desiredDist) {
+            e.isMoving = true;
             RPG.world.moveEnemySafe(e, (dx / d) * spd * dt, (dy / d) * spd * dt);
           } else if (e.atkCd <= 0) {
             e.patternIdx++;
@@ -617,8 +628,11 @@
         } else if (e.style === 'ranged') {
           // 狙擊手（Sniper）：保持拉打距離，距離過近會後撤
           if (d < 150) {
+            e.isMoving = true;
+            e.facingX = -dx / (d || 1); e.facingY = -dy / (d || 1);
             RPG.world.moveEnemySafe(e, -(dx / d) * spd * 0.9 * dt, -(dy / d) * spd * 0.9 * dt);
           } else if (d > e.atkRange) {
+            e.isMoving = true;
             RPG.world.moveEnemySafe(e, (dx / d) * spd * dt, (dy / d) * spd * dt);
           }
           if (d <= e.atkRange + 20 && e.atkCd <= 0) {
@@ -629,6 +643,7 @@
         } else {
           // 近戰系（Grunt / Swarm / Tank / Leader）
           if (d > e.atkRange - 10) {
+            e.isMoving = true;
             RPG.world.moveEnemySafe(e, (dx / d) * spd * dt, (dy / d) * spd * dt);
           } else if (e.atkCd <= 0) {
             SoundFX.play('telegraph');
@@ -643,7 +658,9 @@
       } else {
         e.wanderTimer -= dt;
         if (e.wanderTimer <= 0) { e.wanderTimer = 2 + Math.random() * 2; e.wanderAng = Math.random() * Math.PI * 2; }
-        const hitWall = RPG.world.moveEnemySafe(e, Math.cos(e.wanderAng) * spd * 0.35 * dt, Math.sin(e.wanderAng) * spd * 0.35 * dt);
+        const wx = Math.cos(e.wanderAng), wy = Math.sin(e.wanderAng);
+        e.facingX = wx; e.facingY = wy; e.isMoving = true;
+        const hitWall = RPG.world.moveEnemySafe(e, wx * spd * 0.35 * dt, wy * spd * 0.35 * dt);
         if (hitWall) e.wanderAng += Math.PI * (0.75 + Math.random() * 0.5);
       }
     });
@@ -672,7 +689,9 @@
       if (activeBoss) {
         bHud.classList.add('show');
         const bLvColor = RPG.render.getLevelColor ? RPG.render.getLevelColor(activeBoss.dangerLv, player.level) : '#fde047';
-        $('boss-hud-name').innerHTML = activeBoss.badge + ' ' + activeBoss.label + ' <span style="color:' + bLvColor + ';">(Lv.' + activeBoss.dangerLv + ')</span>';
+        const bKey = RPG.sprites ? RPG.sprites.getEnemyKey(activeBoss) : '';
+        const bAvatar = bKey ? '<span class="hud-mini-avatar" style="background-image:url(\'' + RPG.sprites.getAvatarUrl(bKey) + '\');"></span>' : '';
+        $('boss-hud-name').innerHTML = bAvatar + '<span>' + activeBoss.label + '</span> <span style="color:' + bLvColor + ';">(Lv.' + activeBoss.dangerLv + ')</span>';
         $('boss-hp-bar').style.width = Math.max(0, Math.min(100, (activeBoss.hp / activeBoss.maxHp) * 100)) + '%';
         $('boss-hp-txt').textContent = Math.ceil(activeBoss.hp) + ' / ' + activeBoss.maxHp;
         $('boss-poise-bar').style.width = Math.max(0, Math.min(100, (activeBoss.poise / activeBoss.maxPoise) * 100)) + '%';
