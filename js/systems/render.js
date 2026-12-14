@@ -456,63 +456,21 @@
       }
     }));
 
-    // 4. PixelFX 場地特效（毒池、調色盤染色龍捲、焦土、蒸氣霧、雷雲/電漿）與像素大地石柱
+    // 4. PixelFX 背景層（毒池、龍捲後層、焦土、火環/冰霜新星地紋、石柱底環）
     const pfx = RPG.pixelfx;
-    const animF4 = Math.floor(st.gameTime * 8) % 4;
-    const animF3 = Math.floor(st.gameTime * 6) % 3;
+    if (pfx && pfx.renderBack) {
+      pfx.renderBack(ctx);
+    }
 
-    st.hazards.forEach(h => {
-      if (pfx && h.type === 'poison_pool') {
-        const frames = pfx.getHazardFrames('poison_pool');
-        pfx.drawPixelSprite(ctx, frames[animF4], h.x, h.y, (h.r * 2) / 34, 0, 0.92, '#4ade80', h.r * 0.85);
-      } else if (pfx && h.type === 'tornado') {
-        const frames = pfx.getTornadoFrames(h.dyedElement || 'wind');
-        const glowMap = { flame: '#f97316', frost: '#38bdf8', lightning: '#fde047', poison: '#4ade80' };
-        pfx.drawPixelSprite(ctx, frames[animF4], h.x, h.y, (h.r * 2) / 34, 0, 0.94, glowMap[h.dyedElement] || '#2dd4bf', h.r * 0.9);
-      } else if (pfx && h.type === 'fire_zone') {
-        const frames = pfx.getHazardFrames('fire_zone');
-        pfx.drawPixelSprite(ctx, frames[animF4], h.x, h.y, (h.r * 2) / 34, 0, 0.9, '#f97316', h.r * 0.8);
-      } else if (pfx && h.type === 'steam_fog') {
-        const frames = pfx.getHazardFrames('steam_fog');
-        pfx.drawPixelSprite(ctx, frames[animF4], h.x, h.y, (h.r * 2) / 34, 0, 0.78);
-      } else if (pfx && h.type === 'storm') {
-        const frames = pfx.getHazardFrames(h.plasma ? 'plasma' : 'storm');
-        pfx.drawPixelSprite(ctx, frames[animF4], h.x, h.y, (h.r * 2) / 34, 0, 0.88, h.plasma ? '#e879f9' : '#fde047', h.r * 0.85);
-      } else {
-        ctx.fillStyle = h.type === 'meteor' ? 'rgba(249,115,22,0.28)' : 'rgba(56,189,248,0.25)';
-        ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill();
-      }
-    });
-
-    // 像素大地石柱（立體像素岩塊＋熔岩／避雷雙態核心，零 Emoji）
+    // 石柱剩餘時效細環（低調 UI 提示，實際像素岩柱與火盆/線圈由 PixelFX 前景層雙緩衝繪製）
     st.pillars.forEach(pl => {
-      const blinking = pl.life < 1.5 && Math.floor(st.gameTime * 10) % 2 === 0;
       ctx.save();
       ctx.translate(pl.x, pl.y);
-      ctx.globalAlpha = blinking ? 0.55 : 1;
-      ctx.fillStyle = 'rgba(0,0,0,0.34)';
-      ctx.beginPath(); ctx.ellipse(4, pl.r * 0.62, pl.r * 1.05, pl.r * 0.5, 0, 0, Math.PI * 2); ctx.fill();
-      if (pfx) {
-        const pFrames = pfx.getPillarFrames(pl.mode || 'rock');
-        const gCol = pl.mode === 'magma' ? '#f97316' : (pl.mode === 'tesla' ? '#fde047' : null);
-        pfx.drawPixelSprite(ctx, pFrames[animF3], 0, 0, (pl.r * 2.2) / 16, 0, 1, gCol, pl.r * 1.6);
-      }
-      // 剩餘時效細環
-      ctx.strokeStyle = 'rgba(239,233,222,0.45)'; ctx.lineWidth = 2;
+      ctx.strokeStyle = pl.mode === 'magma' ? 'rgba(249,115,22,0.6)' : (pl.mode === 'tesla' ? 'rgba(253,224,71,0.65)' : 'rgba(239,233,222,0.45)');
+      ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(0, 0, pl.r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, pl.life / pl.maxLife)); ctx.stroke();
       ctx.restore();
     });
-    ctx.globalAlpha = 1;
-
-    // PixelFX 多影格像素爆發（毒爆／碎冰／超載／超導／火球／碎柱）
-    if (pfx && st.pixelBursts) {
-      st.pixelBursts.forEach(b => {
-        const frames = pfx.getBurstFrames(b.kind);
-        const prog = 1 - Math.max(0, b.life / b.maxLife);
-        const fIdx = Math.min(frames.length - 1, Math.floor(prog * frames.length));
-        pfx.drawPixelSprite(ctx, frames[fIdx], b.x, b.y, b.scale, 0, 1, b.glowColor, b.scale * 16);
-      });
-    }
 
     st.shockwaves.forEach(s => {
       ctx.globalAlpha = Math.max(0, s.life / s.maxLife) * 0.55;
@@ -638,23 +596,6 @@
       ctx.strokeStyle = 'rgba(253, 224, 71, 0.8)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(player.x, player.y, player.r + 7, 0, Math.PI * 2); ctx.stroke();
     }
-    if (player.buffs.iceBlades > 0) {
-      for (let i = 0; i < 5; i++) {
-        const a = st.gameTime * 4.8 + i * (Math.PI * 2 / 5);
-        ctx.fillStyle = '#7dd3fc'; ctx.beginPath(); ctx.arc(player.x + Math.cos(a) * 68, player.y + Math.sin(a) * 68, 7, 0, Math.PI * 2); ctx.fill();
-      }
-    }
-    if (player.spinTimer > 0 && pfx) {
-      const wFrames = pfx.getWhirlwindFrames();
-      pfx.drawPixelSprite(ctx, wFrames[Math.floor(st.gameTime * 18) % 4], player.x, player.y, 4.2, 0, 0.92, '#38bdf8', 78);
-    }
-    if (player.atkTimer > 0 && pfx) {
-      const isH = player.comboStep === 3;
-      const sFrames = pfx.getSlashFrames(isH);
-      const sProg = 1 - Math.max(0, player.atkTimer / 0.16);
-      const sIdx = Math.min(2, Math.floor(sProg * 3));
-      pfx.drawPixelSprite(ctx, sFrames[sIdx], player.x, player.y, isH ? 3.8 : 3.4, player.slashAngle, 1, isH ? '#f97316' : '#fde047', isH ? 62 : 48);
-    }
 
     ctx.save();
     ctx.translate(player.x + pShake, player.y + player.r);
@@ -666,31 +607,17 @@
     ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(player.dirX * 4, player.dirY * 4, 9, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    // 7. PixelFX 像素彈體、階梯落雷、方形像素粒子與等寬描邊跳字
-    st.projectiles.forEach(p => {
-      if (pfx) {
-        const ang = Math.atan2(p.vy || 0, p.vx || 1);
-        let kind = 'enemy';
-        let gCol = null;
-        if (p.fromPlayer) {
-          if (p.element === 'flame') { kind = 'fireball'; gCol = '#f97316'; }
-          else if (p.element === 'frost') { kind = 'ice'; gCol = '#38bdf8'; }
-          else if (p.element === 'wind') { kind = 'wind'; gCol = '#2dd4bf'; }
-          else if (p.element === 'poison') { kind = 'poison'; gCol = '#4ade80'; }
-          else { kind = 'physical'; gCol = '#fde047'; }
-        }
-        const pFrames = pfx.getProjectileFrames(kind);
-        const fIdx = Math.floor(st.gameTime * 14) % pFrames.length;
-        const sc = kind === 'enemy' ? Math.max(1.5, p.r / 5.5) : 2.1;
-        pfx.drawPixelSprite(ctx, pFrames[fIdx], p.x, p.y, sc, ang, 1, gCol, p.r * 2.6);
-      } else {
+    // 7. PixelFX 前景層（斬擊、旋風前層、火球/風刃/毒彈、石柱與熔岩火盆/特拉斯線圈、雷雲、全元素交互爆發、動態像素電弧與異常狀態）
+    if (pfx && pfx.renderFront) {
+      pfx.renderFront(ctx);
+    } else {
+      st.projectiles.forEach(p => {
         ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-      }
-    });
-    st.bolts.forEach(b => {
-      if (pfx) pfx.drawPixelBolt(ctx, b);
-      else { ctx.strokeStyle = b.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke(); }
-    });
+      });
+      st.bolts.forEach(b => {
+        ctx.strokeStyle = b.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
+      });
+    }
     st.particles.forEach(p => {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
       ctx.fillStyle = p.color;

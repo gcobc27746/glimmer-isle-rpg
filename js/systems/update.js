@@ -256,7 +256,8 @@
             pl.tick = (player.nodes.e_syn_a || 0) > 0 ? 0.60 : 0.8;
             enemies.forEach(e => {
               if (e.alive && Math.hypot(e.x - pl.x, e.y - pl.y) <= 155) {
-                st.bolts.push({ x1: pl.x, y1: pl.y - 16, x2: e.x, y2: e.y, life: 0.2, color: '#fde047' });
+                st.bolts.push({ x1: pl.x, y1: pl.y - 16, x2: e.x, y2: e.y, life: 0.24, maxLife: 0.24, color: '#fde047', kind: 'lightning' });
+                if (RPG.pixelfx) RPG.pixelfx.playSkillFx('zap_hit', { x: e.x, y: e.y });
                 if (RPG.reactions) RPG.reactions.applyControlledCC(e, 'stunTimer', 0.3);
                 combat.damageEnemy(e, player.atk * 0.45, '#fde047', { isReaction: true, isProc: true, canCrit: false, prefix: '⚡' });
               }
@@ -275,8 +276,10 @@
       const h = st.hazards[i]; h.life -= dt;
       if ((h.type === 'meteor' || h.type === 'abs_zero') && h.life <= 0) {
         const isMet = h.type === 'meteor';
-        vfx.addTrauma(0.55); vfx.addShockwave(h.x, h.y, h.r, isMet ? '#f97316' : '#bae6fd', 9);
-        vfx.spawnParticles(h.x, h.y, isMet ? '#fb923c' : '#e0f2fe', 24);
+        vfx.addTrauma(0.55);
+        if (RPG.pixelfx) {
+          RPG.pixelfx.playSkillFx(isMet ? 'meteor_impact' : 'abs_zero_detonate', { x: h.x, y: h.y, r: h.r });
+        }
         if (RPG.reactions) RPG.reactions.interactWithConstructs(h.x, h.y, h.r, isMet ? 'flame' : 'frost', isMet ? 'heavy' : 'aoe');
         enemies.forEach(e => {
           if (e.alive && Math.hypot(e.x - h.x, e.y - h.y) <= h.r + e.r) {
@@ -290,7 +293,8 @@
           h.tick = h.plasma ? 0.38 : 0.55;
           enemies.forEach(e => {
             if (e.alive && Math.hypot(e.x - h.x, e.y - h.y) <= h.r) {
-              st.bolts.push({ x1: h.x, y1: h.y - 40, x2: e.x, y2: e.y, life: 0.2, color: h.plasma ? '#e879f9' : '#fde047' });
+              st.bolts.push({ x1: h.x, y1: h.y - 54, x2: e.x, y2: e.y, life: 0.24, maxLife: 0.24, color: h.plasma ? '#e879f9' : '#fde047', kind: h.plasma ? 'plasma' : 'lightning' });
+              if (RPG.pixelfx) RPG.pixelfx.playSkillFx('zap_hit', { x: e.x, y: e.y, palette: h.plasma ? RPG.pixelfx.PALETTES.plasma : RPG.pixelfx.PALETTES.lightning });
               if (h.plasma) e.burnTimer = Math.max(e.burnTimer, 3.0);
               combat.damageEnemy(e, h.dmg, h.plasma ? '#e879f9' : '#fde047', { isDot: true, element: 'lightning', poiseDmg: h.poiseDmg || 25, prefix: h.plasma ? '🌩️' : '⚡' });
             }
@@ -355,7 +359,7 @@
         }
         if (h.life <= 0) {
           if (h.isVacuum) {
-            vfx.addShockwave(h.x, h.y, h.r * 1.1, '#5eead4', 7);
+            if (RPG.pixelfx) RPG.pixelfx.playSkillFx('vacuum_implode', { x: h.x, y: h.y });
             enemies.forEach(e => {
               if (e.alive && Math.hypot(e.x - h.x, e.y - h.y) <= h.r) {
                 combat.damageEnemy(e, player.atk * 1.25, '#5eead4', { isReaction: true, isProc: true, canCrit: false, poiseDmg: 38, prefix: '🌀' });
@@ -389,6 +393,7 @@
       if (poolCount >= 2 && oldestIdx !== -1) st.hazards.splice(oldestIdx, 1);
       const pool = { type: 'poison_pool', x: px, y: py, r: rad || 88, life: 6.0, maxLife: 6.0, tick: 0.1 };
       st.hazards.push(pool);
+      if (RPG.pixelfx) RPG.pixelfx.playSkillFx('poison_splash', { x: px, y: py });
       if (RPG.reactions && RPG.reactions.onHazardCreated) RPG.reactions.onHazardCreated(pool);
     };
 
@@ -440,7 +445,7 @@
 
       if (hit || p.life <= 0) {
         if (hit && p.fromPlayer && p.element === 'flame' && RPG.pixelfx) {
-          RPG.pixelfx.spawnBurst(p.x, p.y, 'fire_burst', 2.8, '#f97316');
+          RPG.pixelfx.playSkillFx('fireball_hit', { x: p.x, y: p.y });
         }
         if (p.spawnPoolR) spawnPoisonPoolAt(p.x, p.y, p.spawnPoolR);
         st.projectiles.splice(i, 1);
@@ -515,7 +520,7 @@
           e.staggerTimer = 0;
           e.poise = e.maxPoise;
           e.superArmorTimer = 2.2;
-          vfx.addShockwave(e.x, e.y, 85, '#e2e8f0', 6);
+          if (RPG.pixelfx) RPG.pixelfx.playSkillFx('super_armor', { x: e.x, y: e.y, entityR: e.r });
           vfx.spawnFloat(e.x, e.y - e.r - 22, '🛡️ 霸體反擊!', '#e2e8f0');
           if (Math.hypot(player.x - e.x, player.y - e.y) <= 85) {
             const ang = Math.atan2(player.y - e.y, player.x - e.x);
@@ -568,7 +573,7 @@
               });
             });
           } else if (tg.type === 'circle') {
-            vfx.addShockwave(tg.x, tg.y, tg.r, '#ef4444', 6);
+            if (RPG.pixelfx) RPG.pixelfx.playSkillFx('boss_slam', { x: tg.x, y: tg.y });
             vfx.addTrauma(0.28);
             if (Math.hypot(player.x - tg.x, player.y - tg.y) <= tg.r + player.r * 0.6) combat.damagePlayer(e.atk);
           } else if (tg.type === 'arc') {
@@ -685,5 +690,8 @@
 
     camera.x += (player.x - st.viewW / 2 - camera.x) * Math.min(1, dt * 8);
     camera.y += (player.y - st.viewH / 2 - camera.y) * Math.min(1, dt * 8);
+
+    // 推進 patch-gg/pixelfx 雙緩衝特效與世界循環同步
+    if (RPG.pixelfx && RPG.pixelfx.update) RPG.pixelfx.update(dt);
   };
 })(window.RPG = window.RPG || {});

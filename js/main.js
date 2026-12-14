@@ -61,6 +61,7 @@
     const origCds = Object.assign({}, st.player.affixCds);
     const prevHs7 = st.hitStopTimer, prevTr7 = st.camera.trauma;
     const prevFloatLen = st.floatingTexts.length, prevPartLen = st.particles.length, prevShockLen = st.shockwaves.length, prevBoltLen = st.bolts.length;
+    const pfxSnap7 = RPG.pixelfx && RPG.pixelfx.snapshot ? RPG.pixelfx.snapshot() : null;
     st.player.equipment = { weapon: testWpn, armor: testArm, accessory: null };
     st.player.affixCds = { ember_burst: 0, shatter_cd: 0, cryo_aegis: 0, storm_caller: 0, breaker_surge: 0 };
     const procDummy = RPG.enemies.createTrainingDummy(99999, 99999, 'selftest_proc_dummy');
@@ -77,6 +78,7 @@
     st.particles.length = prevPartLen;
     st.shockwaves.length = prevShockLen;
     st.bolts.length = prevBoltLen;
+    if (RPG.pixelfx && RPG.pixelfx.restore) RPG.pixelfx.restore(pfxSnap7);
     if (procRes1.triggered <= 0 || procRes1.maxDepth > 1 || procRes2.triggered !== 0) {
       errs.push('詞條遞迴守衛異常');
     }
@@ -180,6 +182,7 @@
       const pHs12 = st.hitStopTimer, pTr12 = st.camera.trauma;
       const pf12 = st.floatingTexts.length, pp12 = st.particles.length, ps12 = st.shockwaves.length;
       const pb12 = (st.pixelBursts || []).length, pBolt12 = st.bolts.length, pHaz12 = st.hazards.length;
+      const pfxSnap12 = RPG.pixelfx && RPG.pixelfx.snapshot ? RPG.pixelfx.snapshot() : null;
 
       // 未點「碎冰共振」時不得觸發碎冰斬
       st.player.nodes.i_syn_core = 0;
@@ -218,12 +221,21 @@
       st.floatingTexts.length = pf12; st.particles.length = pp12; st.shockwaves.length = ps12;
       st.bolts.length = pBolt12; st.hazards.length = pHaz12;
       if (st.pixelBursts) st.pixelBursts.length = pb12;
+      if (RPG.pixelfx && RPG.pixelfx.restore) RPG.pixelfx.restore(pfxSnap12);
+    }
+
+    // 13. patch-gg/pixelfx + 俯視角雙緩衝像素特效庫健康檢查
+    if (RPG.pixelfx && RPG.pixelfx.getStats) {
+      const pStats = RPG.pixelfx.getStats();
+      if (!pStats.ready || pStats.effectCount < 78) {
+        errs.push('PixelFX特效庫載入異常(' + pStats.effectCount + ')');
+      }
     }
 
     const pill = RPG.$('selftest-pill');
     if (pill) {
       if (errs.length === 0) {
-        pill.textContent = '✅ 系統自檢通過：48 招圖示技能樹 / 連攜前置解鎖 / v3 大世界正常';
+        pill.textContent = '✅ 系統自檢通過：俯視角 PixelFX 78種特效 / 48招技能樹 / 18連攜正常';
         pill.style.display = 'block';
         pill.style.opacity = '1';
         setTimeout(() => { pill.style.opacity = '0'; setTimeout(() => { pill.style.display = 'none'; }, 550); }, 3500);

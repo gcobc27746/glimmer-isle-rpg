@@ -70,27 +70,14 @@
 
     RPG.SoundFX.play('stagger');
     RPG.vfx.addTrauma(0.30);
-    // 能量地脈連線（石柱 -> 毒池／龍捲中心）
-    st.bolts.push({ x1: px, y1: py, x2: targetHaz.x, y2: targetHaz.y, life: 0.42, color: col });
-    // 外圈向內收縮的聚能環 + 中心爆閃環
-    RPG.vfx.addShockwave(targetHaz.x, targetHaz.y, pullRad, col, 7, { implode: true, duration: 0.42 });
-    RPG.vfx.addShockwave(targetHaz.x, targetHaz.y, (targetHaz.r || 90) + 24, '#fde68a', 5, { duration: 0.32 });
-    if (RPG.pixelfx && isPoison) {
-      RPG.pixelfx.spawnBurst(targetHaz.x, targetHaz.y, 'poison_blast', 2.8, '#4ade80');
-    }
-
-    // 向中心聚攏的粒子流
-    for (let i = 0; i < 14; i++) {
-      const a = (Math.PI * 2 / 14) * i + Math.random() * 0.25;
-      const dist = pullRad * (0.75 + Math.random() * 0.25);
-      const sx = targetHaz.x + Math.cos(a) * dist;
-      const sy = targetHaz.y + Math.sin(a) * dist;
-      const spd = dist / 0.38;
-      st.particles.push({
-        x: sx, y: sy,
-        vx: -Math.cos(a) * spd, vy: -Math.sin(a) * spd,
-        r: 4, color: col, life: 0.38, maxLife: 0.38, star: i % 2 === 0
-      });
+    // 能量地脈連線（石柱 -> 毒池／龍捲中心）+ 中心引力坍縮／裂地毒湧噴泉
+    st.bolts.push({
+      x1: px, y1: py, x2: targetHaz.x, y2: targetHaz.y,
+      life: 0.48, maxLife: 0.48, color: col,
+      kind: isPoison ? 'leyline_poison' : 'leyline_wind'
+    });
+    if (RPG.pixelfx) {
+      RPG.pixelfx.playSkillFx('earth_pull_synergy', { x: targetHaz.x, y: targetHaz.y, isPoison });
     }
 
     RPG.vfx.spawnFloat(
@@ -149,8 +136,7 @@
       transformed: false
     };
     st.pillars.push(p);
-    RPG.vfx.addShockwave(x, y, 58, '#94a3b8', 5);
-    spawnShards(x, y, '#cbd5e1', 7, 'rock');
+    if (RPG.pixelfx) RPG.pixelfx.playSkillFx('earth_pillar_rise', { x, y });
 
     // 【連攜支線】裂地聚能：在龍捲風或毒池附近（280px）升起石柱時，將周圍敵人彈向該場地中心集中並觸發震波
     if ((player.nodes.e_syn_b || 0) > 0) {
@@ -178,9 +164,7 @@
     const rad = 135;
     RPG.SoundFX.play('stagger');
     RPG.vfx.addTrauma(0.36);
-    RPG.vfx.addShockwave(pillar.x, pillar.y, rad, '#d6d3d1', 7);
-    if (RPG.pixelfx) RPG.pixelfx.spawnBurst(pillar.x, pillar.y, 'rock_shatter', 3.4, '#a8a29e');
-    spawnShards(pillar.x, pillar.y, '#a8a29e', 12, 'rock');
+    if (RPG.pixelfx) RPG.pixelfx.playSkillFx('pillar_shatter', { x: pillar.x, y: pillar.y });
     RPG.vfx.spawnFloat(pillar.x, pillar.y - 26, '🪨💥 碎柱濺射!', '#fde68a', { isCrit: true });
 
     getNearbyEnemies(pillar.x, pillar.y, rad).forEach(e => {
@@ -203,10 +187,7 @@
     const poiseDmg = 35 + (cat ? 12 : 0);
     RPG.SoundFX.play('fire');
     RPG.vfx.addTrauma(0.55);
-    RPG.vfx.addShockwave(pool.x, pool.y, rad, '#4ade80', 9);
-    RPG.vfx.addShockwave(pool.x, pool.y, rad * 0.7, '#fde047', 5);
-    if (RPG.pixelfx) RPG.pixelfx.spawnBurst(pool.x, pool.y, 'poison_blast', 4.4, '#4ade80');
-    RPG.vfx.spawnParticles(pool.x, pool.y, '#4ade80', 22);
+    if (RPG.pixelfx) RPG.pixelfx.playSkillFx('poison_detonate', { x: pool.x, y: pool.y, big: true });
     RPG.vfx.spawnFloat(pool.x, pool.y - 28, '☠️🔥 毒氣爆燃!', '#4ade80', { isCrit: true });
 
     getNearbyEnemies(pool.x, pool.y, rad).forEach(e => {
@@ -218,6 +199,7 @@
     if (Math.hypot(player.x - pool.x, player.y - pool.y) <= 110) {
       if (player.invulnTimer > 0 && cat) {
         player.cds.poison = Math.max(0, (player.cds.poison || 0) * 0.7);
+        if (RPG.pixelfx) RPG.pixelfx.playSkillFx('dodge_catalyze', { x: player.x, y: player.y, follow: player });
         RPG.vfx.spawnFloat(player.x, player.y - 36, '💨 閃避催化 -30%CD!', '#86efac', { isCrit: true });
       } else {
         const selfRaw = Math.max(8, Math.round(player.maxHp * 0.12));
@@ -249,7 +231,7 @@
     if (!meta) return false;
     tornado.dyedElement = elem;
     tornado.color = meta.color;
-    RPG.vfx.addShockwave(tornado.x, tornado.y, tornado.r, meta.color, 6);
+    if (RPG.pixelfx) RPG.pixelfx.playSkillFx('tornado_dye', { x: tornado.x, y: tornado.y, element: elem });
     RPG.vfx.spawnFloat(tornado.x, tornado.y - 30, meta.label, meta.color, { isCrit: true });
     return true;
   }
@@ -269,13 +251,13 @@
         if (shatterPillar(p)) count++;
       } else if (element === 'flame' && !p.transformed && (n.f_syn_a || 0) > 0) {
         p.transformed = true; p.mode = 'magma'; p.life = Math.max(p.life, 5.0 + resBonusLife); p.tick = 0.2;
+        if (RPG.pixelfx) RPG.pixelfx.playSkillFx('magma_infuse', { x: p.x, y: p.y });
         RPG.vfx.spawnFloat(p.x, p.y - 28, '🪨🔥 熔岩噴柱!', '#fb923c', { isCrit: true });
-        RPG.vfx.addShockwave(p.x, p.y, 75, '#f97316', 5);
         count++;
       } else if (element === 'lightning' && !p.transformed && (n.l_syn_a || 0) > 0) {
         p.transformed = true; p.mode = 'tesla'; p.life = Math.max(p.life, 6.0 + resBonusLife); p.tick = 0.15;
+        if (RPG.pixelfx) RPG.pixelfx.playSkillFx('tesla_infuse', { x: p.x, y: p.y });
         RPG.vfx.spawnFloat(p.x, p.y - 28, '🪨⚡ 避雷晶柱!', '#fde047', { isCrit: true });
-        RPG.vfx.addShockwave(p.x, p.y, 75, '#fde047', 5);
         count++;
       }
     }
@@ -292,8 +274,8 @@
         if (dyeTornado(h, element)) count++;
       } else if (h.type === 'storm' && element === 'flame' && !h.plasma && (n.l_syn_a || 0) > 0) {
         h.plasma = true;
+        if (RPG.pixelfx) RPG.pixelfx.playSkillFx('plasma_upgrade', { x: h.x, y: h.y });
         RPG.vfx.spawnFloat(h.x, h.y - 32, '🌩️ 電漿風暴!', '#e879f9', { isCrit: true });
-        RPG.vfx.addShockwave(h.x, h.y, h.r, '#e879f9', 7);
         count++;
       }
     }
@@ -319,8 +301,7 @@
       RPG.SoundFX.play('crit');
       RPG.vfx.triggerHitStop(0.085);
       RPG.vfx.addTrauma(0.38);
-      if (RPG.pixelfx) RPG.pixelfx.spawnBurst(e.x, e.y, 'shatter', 3.6, '#38bdf8');
-      spawnShards(e.x, e.y, '#bae6fd', 10, 'ice');
+      if (RPG.pixelfx) RPG.pixelfx.playSkillFx('shatter_slash', { x: e.x, y: e.y });
       RPG.vfx.spawnFloat(e.x, e.y - e.r - 28, '💎 碎冰斬!', '#7dd3fc', { isCrit: true });
       RPG.combat.damageEnemy(e, player.atk * 1.15, '#bae6fd', Object.assign({ poiseDmg: 24, prefix: '💎' }, REACTION_OPTS));
       getNearbyEnemies(e.x, e.y, 105).forEach(t => {
@@ -329,6 +310,7 @@
       if (e.toxicIce) {
         e.toxicIce = false;
         const spreadR = (n.p_syn_b || 0) > 0 ? 162 : 125;
+        if (RPG.pixelfx) RPG.pixelfx.playSkillFx('toxic_ice_spread', { x: e.x, y: e.y });
         getNearbyEnemies(e.x, e.y, spreadR).forEach(t => { t.poisonTimer = Math.max(t.poisonTimer || 0, 4.5); });
         RPG.vfx.spawnFloat(e.x, e.y - e.r - 44, '☠️ 毒霧擴散!', '#4ade80');
       }
@@ -343,9 +325,7 @@
       const bRad = cat ? 142 : 115;
       RPG.SoundFX.play('fire');
       RPG.vfx.addTrauma(0.45);
-      RPG.vfx.addShockwave(e.x, e.y, bRad, '#4ade80', 8);
-      if (RPG.pixelfx) RPG.pixelfx.spawnBurst(e.x, e.y, 'poison_blast', 4.0, '#4ade80');
-      RPG.vfx.spawnParticles(e.x, e.y, '#4ade80', 18);
+      if (RPG.pixelfx) RPG.pixelfx.playSkillFx('poison_detonate', { x: e.x, y: e.y, big: cat });
       RPG.vfx.spawnFloat(e.x, e.y - e.r - 28, '☠️🔥 毒氣爆燃!', '#4ade80', { isCrit: true });
       getNearbyEnemies(e.x, e.y, bRad).forEach(t => {
         RPG.combat.damageEnemy(t, player.atk * 1.45, '#4ade80', Object.assign({ poiseDmg: cat ? 47 : 35, prefix: '☠️🔥' }, REACTION_OPTS));
@@ -353,6 +333,7 @@
       if (Math.hypot(player.x - e.x, player.y - e.y) <= 110) {
         if (player.invulnTimer > 0 && cat) {
           player.cds.poison = Math.max(0, (player.cds.poison || 0) * 0.7);
+          if (RPG.pixelfx) RPG.pixelfx.playSkillFx('dodge_catalyze', { x: player.x, y: player.y, follow: player });
           RPG.vfx.spawnFloat(player.x, player.y - 36, '💨 閃避催化 -30%CD!', '#86efac', { isCrit: true });
         } else {
           const selfRaw = Math.max(8, Math.round(player.maxHp * 0.12));
@@ -369,9 +350,7 @@
       e.burnTimer = 0;
       RPG.SoundFX.play('thunder');
       RPG.vfx.addTrauma(0.42);
-      RPG.vfx.addShockwave(e.x, e.y, 110, '#f43f5e', 7);
-      RPG.vfx.addShockwave(e.x, e.y, 82, '#fde047', 4);
-      if (RPG.pixelfx) RPG.pixelfx.spawnBurst(e.x, e.y, 'overload', 3.8, '#f97316');
+      if (RPG.pixelfx) RPG.pixelfx.playSkillFx('overload_blast', { x: e.x, y: e.y });
       RPG.vfx.spawnFloat(e.x, e.y - e.r - 28, '💣 超載破防!', '#f43f5e', { isCrit: true });
       getNearbyEnemies(e.x, e.y, 110).forEach(t => {
         const dx = t.x - e.x, dy = t.y - e.y, d = Math.hypot(dx, dy) || 1;
@@ -384,7 +363,7 @@
     if ((e.freezeTimer > 0 || e.slowTimer > 0) && elem === 'flame' && (n.f_syn_b || 0) > 0 && canReact(e, 'melt')) {
       setReactCd(e, 'melt', 1.5);
       e.freezeTimer = 0; e.slowTimer = 0;
-      RPG.vfx.addShockwave(e.x, e.y, 72, '#fef3c7', 5);
+      if (RPG.pixelfx) RPG.pixelfx.playSkillFx('melt_flash', { x: e.x, y: e.y });
       RPG.vfx.spawnFloat(e.x, e.y - e.r - 28, '💨 融化 +45%!', '#fde047', { isCrit: true });
       return { additiveBonus: 0.45, reacted: 'melt' };
     }
@@ -394,8 +373,7 @@
       setReactCd(e, 'superconduct', 2.0);
       e.slowTimer = 0;
       e.superconductTimer = 6.0;
-      RPG.vfx.addShockwave(e.x, e.y, 85, '#38bdf8', 5);
-      if (RPG.pixelfx) RPG.pixelfx.spawnBurst(e.x, e.y, 'superconduct', 3.2, '#38bdf8');
+      if (RPG.pixelfx) RPG.pixelfx.playSkillFx('superconduct_emp', { x: e.x, y: e.y });
       RPG.vfx.spawnFloat(e.x, e.y - e.r - 28, '🧲 超導破甲!', '#7dd3fc', { isCrit: true });
       return { additiveBonus: 0, reacted: 'superconduct' };
     }
@@ -405,6 +383,7 @@
       setReactCd(e, 'steam', 3.0);
       e.burnTimer = 0;
       st.hazards.push({ type: 'steam_fog', x: e.x, y: e.y, r: 120, life: 4.0, maxLife: 4.0 });
+      if (RPG.pixelfx) RPG.pixelfx.playSkillFx('steam_spawn', { x: e.x, y: e.y });
       RPG.vfx.spawnFloat(e.x, e.y - e.r - 28, '☁️ 蒸氣迷霧!', '#e2e8f0');
       return { additiveBonus: 0, reacted: 'steam' };
     }
@@ -415,7 +394,7 @@
       e.telegraph = null;
       applyControlledCC(e, 'stunTimer', 1.1);
       e.poisonTick = 0;
-      RPG.vfx.spawnParticles(e.x, e.y, '#a855f7', 10);
+      if (RPG.pixelfx) RPG.pixelfx.playSkillFx('neuro_paralyze', { x: e.x, y: e.y });
       RPG.vfx.spawnFloat(e.x, e.y - e.r - 28, '☠️⚡ 神經癱瘓!', '#c084fc', { isCrit: true });
       return { additiveBonus: 0, reacted: 'neuro' };
     }
@@ -425,6 +404,7 @@
       setReactCd(e, 'toxic_ice', 2.5);
       applyControlledCC(e, 'freezeTimer', 1.4);
       e.toxicIce = true;
+      if (RPG.pixelfx) RPG.pixelfx.playSkillFx('toxic_ice_freeze', { x: e.x, y: e.y, follow: e, entityR: e.r });
       RPG.vfx.spawnFloat(e.x, e.y - e.r - 28, '☠️❄️ 凝毒冰晶!', '#6ee7b7', { isCrit: true });
       return { additiveBonus: 0, reacted: 'toxic_ice' };
     }
@@ -436,7 +416,7 @@
         setReactCd(e, 'swirl', 1.2);
         const rad = 140 + (player.nodes.w_b2 || 0) * 28;
         const swColor = { flame: '#fb923c', frost: '#7dd3fc', lightning: '#fde047', poison: '#4ade80' }[spreadElem];
-        RPG.vfx.addShockwave(e.x, e.y, rad, swColor, 6);
+        if (RPG.pixelfx) RPG.pixelfx.playSkillFx('swirl_burst', { x: e.x, y: e.y, element: spreadElem });
         RPG.vfx.spawnFloat(e.x, e.y - e.r - 28, '🌀 元素擴散!', swColor, { isCrit: true });
         const mult = 0.5 + (player.nodes.w_b2 || 0) * 0.12;
         getNearbyEnemies(e.x, e.y, rad).forEach(t => {
@@ -455,7 +435,7 @@
       setReactCd(e, 'cinder', 2.0);
       e.burnTimer = 0;
       st.hazards.push({ type: 'fire_zone', x: e.x, y: e.y, r: 85, life: 3.0, maxLife: 3.0, tick: 0.4, dmg: player.atk * 0.25 });
-      RPG.vfx.addShockwave(e.x, e.y, 90, '#f97316', 6);
+      if (RPG.pixelfx) RPG.pixelfx.playSkillFx('cinder_slam', { x: e.x, y: e.y });
       RPG.vfx.spawnFloat(e.x, e.y - e.r - 28, '🌋 裂地余燼!', '#fb923c', { isCrit: true });
       RPG.combat.damageEnemy(e, player.atk * 0.90, '#fb923c', Object.assign({ prefix: '🌋' }, REACTION_OPTS));
       return { additiveBonus: 0, reacted: 'cinder' };
@@ -468,7 +448,8 @@
       getNearbyEnemies(e.x, e.y, 165).forEach(t => {
         if (t !== e && jumped < 2) {
           jumped++;
-          st.bolts.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, life: 0.22, color: '#7dd3fc' });
+          st.bolts.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, life: 0.24, maxLife: 0.24, color: '#7dd3fc', kind: 'conduct' });
+          if (RPG.pixelfx) RPG.pixelfx.playSkillFx('zap_hit', { x: t.x, y: t.y, palette: RPG.pixelfx.PALETTES.tesla });
           RPG.combat.damageEnemy(t, player.atk * 0.45, '#fde047', Object.assign({ prefix: '⚡' }, REACTION_OPTS));
         }
       });

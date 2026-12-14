@@ -288,7 +288,7 @@
     player.shield = Math.max(player.shield, 55);
     player.shieldTimer = Math.max(player.shieldTimer, 8);
     RPG.SoundFX.play('ice');
-    RPG.vfx.addShockwave(player.x, player.y, 130, '#7dd3fc', 7);
+    if (RPG.pixelfx) RPG.pixelfx.playSkillFx('cryo_aegis', { x: player.x, y: player.y });
     RPG.vfx.spawnFloat(player.x, player.y - 34, '🧊 寒冰護佑! +55盾', '#7dd3fc');
     RPG.world.getActiveChunks(1).forEach(ch => ch.enemies.forEach(e => {
       if (e.alive && Math.hypot(e.x - player.x, e.y - player.y) <= 130 + e.r) {
@@ -316,8 +316,7 @@
     if (affixes.has('ember_burst') && e.burnTimer > 0 && (player.affixCds.ember_burst || 0) <= 0) {
       player.affixCds.ember_burst = 0.35;
       triggered++;
-      vfx.addShockwave(e.x, e.y, 82, '#fb923c', 5);
-      vfx.spawnParticles(e.x, e.y, '#fb923c', 10);
+      if (RPG.pixelfx) RPG.pixelfx.playSkillFx('ember_burst', { x: e.x, y: e.y });
       RPG.SoundFX.play('fire');
       RPG.world.getActiveChunks(2).forEach(ch => ch.enemies.forEach(t => {
         if (t.alive && Math.hypot(t.x - e.x, t.y - e.y) <= 82 + t.r) {
@@ -338,6 +337,7 @@
       }));
       if (spreadCnt > 0) {
         triggered++;
+        if (RPG.pixelfx) RPG.pixelfx.playSkillFx('wildfire_spread', { x: e.x, y: e.y });
         vfx.spawnFloat(e.x, e.y - e.r - 36, '🌋 野火蔓延 x' + spreadCnt, '#f97316');
       }
     }
@@ -359,7 +359,8 @@
     if (affixes.has('storm_caller') && isCrit && (player.affixCds.storm_caller || 0) <= 0 && (o.forceProc || Math.random() < 0.45)) {
       player.affixCds.storm_caller = 0.40;
       triggered++;
-      st.bolts.push({ x1: e.x, y1: e.y - 95, x2: e.x, y2: e.y, life: 0.25, color: '#fde047' });
+      st.bolts.push({ x1: e.x, y1: e.y - 95, x2: e.x, y2: e.y, life: 0.26, maxLife: 0.26, color: '#fde047', kind: 'lightning' });
+      if (RPG.pixelfx) RPG.pixelfx.playSkillFx('lightning_strike', { x: e.x, y: e.y });
       RPG.SoundFX.play('thunder');
       e.stunTimer = Math.max(e.stunTimer, 0.45);
       RPG.combat.damageEnemy(e, player.atk * 0.85, '#fde047', Object.assign({ poiseDmg: 16, prefix: '⚡落雷 ' }, procOptsBase));
@@ -379,7 +380,8 @@
         if (!best) break;
         hit.add(best);
         triggered++;
-        st.bolts.push({ x1: curX, y1: curY, x2: best.x, y2: best.y, life: 0.22, color: '#facc15' });
+        st.bolts.push({ x1: curX, y1: curY, x2: best.x, y2: best.y, life: 0.24, maxLife: 0.24, color: '#facc15', kind: 'lightning' });
+        if (RPG.pixelfx) RPG.pixelfx.playSkillFx('zap_hit', { x: best.x, y: best.y });
         RPG.combat.damageEnemy(best, player.atk * 0.45, '#facc15', Object.assign({ prefix: '🌩️電弧 ' }, procOptsBase));
         curX = best.x; curY = best.y;
       }
@@ -391,6 +393,7 @@
       triggered++;
       const heal = Math.max(4, Math.floor(player.maxHp * 0.08));
       player.hp = Math.min(player.maxHp, player.hp + heal);
+      if (RPG.pixelfx) RPG.pixelfx.playSkillFx('heal', { x: player.x, y: player.y, follow: player });
       vfx.spawnFloat(player.x, player.y - 26, '+' + heal + ' HP', '#4ade80', { isHeal: true });
     }
 
