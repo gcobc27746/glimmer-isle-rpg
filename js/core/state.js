@@ -63,7 +63,7 @@
     isModalOpen: false,
     currentSkillTab: 'flame',
     pinnedSkillTooltipId: null,
-    worldMapZoom: 1,
+    worldMapZoom: 1.4,
     worldMapPanX: 0,
     worldMapPanY: 0,
     unseenGearCount: 0,

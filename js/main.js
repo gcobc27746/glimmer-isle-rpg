@@ -251,10 +251,19 @@
       errs.push('地圖資源快取系統未載入');
     }
 
+    if (RPG.worldMapAtlas && RPG.worldMapAtlas.getAtlas) {
+      const atl = RPG.worldMapAtlas.getAtlas(false);
+      if (!atl || atl.width < 1000 || atl.height < 800) {
+        errs.push('真實世界地圖快取異常');
+      }
+    } else {
+      errs.push('世界彩繪地圖系統未載入');
+    }
+
     const pill = RPG.$('selftest-pill');
     if (pill) {
       if (errs.length === 0) {
-        pill.textContent = '✅ 系統自檢通過：手繪平滑地圖與 Y-Sorting / 102角色精靈 / 48招技能樹正常';
+        pill.textContent = '✅ 系統自檢通過：真實彩繪世界與小地圖 / 102角色精靈 / 48招技能樹正常';
         pill.style.display = 'block';
         pill.style.opacity = '1';
         setTimeout(() => { pill.style.opacity = '0'; setTimeout(() => { pill.style.display = 'none'; }, 550); }, 3500);

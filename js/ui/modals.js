@@ -679,10 +679,29 @@
     RPG.state.isModalOpen = true;
     RPG.state.worldMapPanX = 0;
     RPG.state.worldMapPanY = 0;
+    // 預設以 1.35x 開啟，讓玩家周遭地貌、橋樑、聚落與鄰近首領清晰展開而不擁擠
+    if (!RPG.state.worldMapZoom || RPG.state.worldMapZoom < 1.0) {
+      RPG.state.worldMapZoom = 1.35;
+    }
     RPG.SoundFX.play('ui');
     RPG.$('map-modal').classList.add('open');
     bindWorldMapInteractions();
     renderWaypointBar();
+    // 預載 12 位區域 Boss 頭像，任一載入完成時若全圖仍開啟即即時補繪
+    if (RPG.sprites && RPG.data && RPG.data.BOSS_DEFINITIONS) {
+      RPG.data.BOSS_DEFINITIONS.forEach(b => {
+        const ent = RPG.sprites.getEntry(b.id);
+        if (ent && !ent.loaded && !ent._mapHooked && ent.img) {
+          ent._mapHooked = true;
+          const prevOnload = ent.img.onload;
+          ent.img.onload = function () {
+            if (prevOnload) prevOnload.apply(this, arguments);
+            const m = RPG.$('map-modal');
+            if (m && m.classList.contains('open')) RPG.render.renderWorldMap();
+          };
+        }
+      });
+    }
     // 等彈窗顯示取得實際寬高後再精準繪製 1:1 比例地圖
     requestAnimationFrame(() => RPG.render.renderWorldMap());
   };

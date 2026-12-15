@@ -773,70 +773,181 @@
     ctx.restore();
     st.drawCount++;
 
-    // 小地圖渲染
-    const mw = miniCanvas.width, mh = miniCanvas.height, ms = 0.055;
-    miniCtx.fillStyle = '#0f172a'; miniCtx.fillRect(0, 0, mw, mh);
-    active.forEach(ch => {
-      miniCtx.fillStyle = BIOMES[ch.biome].bg;
-      miniCtx.fillRect(mw / 2 + (ch.ox - player.x) * ms, mh / 2 + (ch.oy - player.y) * ms, CHUNK_SIZE * ms + 1, CHUNK_SIZE * ms + 1);
-      if (ch.settlement) {
-        miniCtx.fillStyle = '#34d399';
-        miniCtx.beginPath(); miniCtx.arc(mw / 2 + (ch.settlement.x - player.x) * ms, mh / 2 + (ch.settlement.y - player.y) * ms, 4, 0, Math.PI * 2); miniCtx.fill();
-      }
-      ch.chests.forEach(c => {
-        if (c.opened) return;
-        miniCtx.fillStyle = '#c084fc';
-        miniCtx.fillRect(mw / 2 + (c.x - player.x) * ms - 2, mh / 2 + (c.y - player.y) * ms - 2, 4, 4);
-      });
-    });
-    // 小地圖疊加微光湖、三條河流、橋樑與主徑
-    if (RPG.worldData) {
-      const mwd = RPG.worldData;
-      const toMx = (wx) => mw / 2 + (wx - player.x) * ms;
-      const toMy = (wy) => mh / 2 + (wy - player.y) * ms;
+    // 右上 HUD 真實地圖小地圖（直接取用 1:1 實際世界彩繪地圖 + 即時動態實體／建物／敵人／朝向）
+    const mRect = miniCanvas.getBoundingClientRect();
+    const mw = Math.max(76, Math.round(mRect.width || 88));
+    const mh = Math.max(76, Math.round(mRect.height || 88));
+    const miniDpr = Math.min(2, window.devicePixelRatio || 1);
+    const targetMw = Math.round(mw * miniDpr), targetMh = Math.round(mh * miniDpr);
+    if (miniCanvas.width !== targetMw || miniCanvas.height !== targetMh) {
+      miniCanvas.width = targetMw;
+      miniCanvas.height = targetMh;
+    }
+    miniCtx.setTransform(miniDpr, 0, 0, miniDpr, 0, 0);
 
-      miniCtx.strokeStyle = 'rgba(214, 184, 138, 0.55)';
-      miniCtx.lineWidth = 2;
-      mwd.MAIN_TRAILS.forEach(pts => {
-        miniCtx.beginPath();
-        pts.forEach((p, idx) => idx === 0 ? miniCtx.moveTo(toMx(p[0]), toMy(p[1])) : miniCtx.lineTo(toMx(p[0]), toMy(p[1])));
-        miniCtx.stroke();
-      });
-      mwd.LAKES.forEach(lk => {
-        miniCtx.fillStyle = lk.frozen ? '#bae6fd' : '#0284c7';
-        miniCtx.beginPath(); miniCtx.ellipse(toMx(lk.x), toMy(lk.y), lk.rx * ms, lk.ry * ms, 0, 0, Math.PI * 2); miniCtx.fill();
-      });
-      miniCtx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
-      miniCtx.lineWidth = 3;
-      mwd.RIVERS.forEach(rv => {
-        miniCtx.beginPath();
-        rv.pts.forEach((p, idx) => idx === 0 ? miniCtx.moveTo(toMx(p[0]), toMy(p[1])) : miniCtx.lineTo(toMx(p[0]), toMy(p[1])));
-        miniCtx.stroke();
-      });
-      miniCtx.strokeStyle = '#fde68a';
-      miniCtx.lineWidth = 3;
-      mwd.BRIDGES.forEach(b => {
-        miniCtx.beginPath(); miniCtx.moveTo(toMx(b.x1), toMy(b.y1)); miniCtx.lineTo(toMx(b.x2), toMy(b.y2)); miniCtx.stroke();
+    const viewRadiusWu = 1220; // 視野涵蓋 ±1220 世界單位（村莊、道路、河岸、鄰近怪一覽無遺）
+    const ms = Math.min(mw, mh) / (viewRadiusWu * 2);
+    const toMx = (wx) => mw * 0.5 + (wx - player.x) * ms;
+    const toMy = (wy) => mh * 0.5 + (wy - player.y) * ms;
+
+    miniCtx.fillStyle = '#041625';
+    miniCtx.fillRect(0, 0, mw, mh);
+
+    // 1. 鋪設真實 1:1 手繪世界地圖底圖（含真實海岸、沙灘、平滑生態地磚、道路、河流、山脈、橋樑、微型樹冠）
+    const atlasApi = RPG.worldMapAtlas;
+    const atlas = atlasApi && atlasApi.getAtlas ? atlasApi.getAtlas(false) : null;
+    if (atlas) {
+      miniCtx.imageSmoothingEnabled = true;
+      miniCtx.drawImage(
+        atlas,
+        toMx(atlasApi.BOUNDS.minX),
+        toMy(atlasApi.BOUNDS.minY),
+        atlasApi.WORLD_W * ms,
+        atlasApi.WORLD_H * ms
+      );
+    } else {
+      active.forEach(ch => {
+        miniCtx.fillStyle = BIOMES[ch.biome].bg;
+        miniCtx.fillRect(toMx(ch.ox), toMy(ch.oy), CHUNK_SIZE * ms + 1, CHUNK_SIZE * ms + 1);
       });
     }
 
-    // 小地圖邊緣顯示最近未擊敗區域 Boss 的方向指標（紅色光點）
+    // 2. 疊加目前視野附近實際 Chunk 的聚落建物、實景樹木與未開寶箱
+    active.forEach(ch => {
+      if (ch.props && ch.props.length) {
+        for (let pi = 0; pi < ch.props.length; pi++) {
+          const pr = ch.props[pi];
+          const px = toMx(pr.x), py = toMy(pr.y);
+          if (px < -4 || px > mw + 4 || py < -4 || py > mh + 4) continue;
+          if (pr.kind === 'tree') {
+            miniCtx.fillStyle = pr.biome === 'tundra' ? 'rgba(205,232,245,0.45)' : 'rgba(18,52,28,0.42)';
+            miniCtx.beginPath(); miniCtx.arc(px, py, 1.5, 0, Math.PI * 2); miniCtx.fill();
+          } else if (pr.kind === 'rock' || pr.kind === 'ruin_wall') {
+            miniCtx.fillStyle = 'rgba(148,163,184,0.38)';
+            miniCtx.fillRect(px - 1, py - 1, 2, 2);
+          }
+        }
+      }
+      if (ch.settlement) {
+        const sx = toMx(ch.settlement.x), sy = toMy(ch.settlement.y);
+        if (sx >= -10 && sx <= mw + 10 && sy >= -10 && sy <= mh + 10) {
+          // 聚落營火與安全據點標記
+          miniCtx.fillStyle = 'rgba(16, 185, 129, 0.28)';
+          miniCtx.beginPath(); miniCtx.arc(sx, sy, Math.max(4, ch.settlement.radius * ms), 0, Math.PI * 2); miniCtx.fill();
+          miniCtx.fillStyle = '#34d399';
+          miniCtx.beginPath(); miniCtx.arc(sx, sy, 3.2, 0, Math.PI * 2); miniCtx.fill();
+          miniCtx.strokeStyle = '#fef3c7'; miniCtx.lineWidth = 1; miniCtx.stroke();
+        }
+      }
+      if (ch.chests && ch.chests.length) {
+        for (let ci = 0; ci < ch.chests.length; ci++) {
+          const c = ch.chests[ci];
+          if (c.opened) continue;
+          const cx0 = toMx(c.x), cy0 = toMy(c.y);
+          if (cx0 < -4 || cx0 > mw + 4 || cy0 < -4 || cy0 > mh + 4) continue;
+          miniCtx.fillStyle = '#d8b4fe';
+          miniCtx.beginPath();
+          miniCtx.moveTo(cx0, cy0 - 2.8); miniCtx.lineTo(cx0 + 2.8, cy0);
+          miniCtx.lineTo(cx0, cy0 + 2.8); miniCtx.lineTo(cx0 - 2.8, cy0);
+          miniCtx.closePath(); miniCtx.fill();
+          miniCtx.strokeStyle = '#581c87'; miniCtx.lineWidth = 0.8; miniCtx.stroke();
+        }
+      }
+    });
+
+    // 3. 附近活躍敵人點位（小怪紅點、精英紫金點、Boss 大紅環）
+    if (st.enemies && st.enemies.length) {
+      for (let ei = 0; ei < st.enemies.length; ei++) {
+        const e = st.enemies[ei];
+        if (!e || e.dead || e.isDummy) continue;
+        const ex = toMx(e.x), ey = toMy(e.y);
+        if (ex < 2 || ex > mw - 2 || ey < 2 || ey > mh - 2) continue;
+        if (e.isBoss) {
+          miniCtx.fillStyle = '#ef4444';
+          miniCtx.beginPath(); miniCtx.arc(ex, ey, 3.6, 0, Math.PI * 2); miniCtx.fill();
+          miniCtx.strokeStyle = '#fde047'; miniCtx.lineWidth = 1.2; miniCtx.stroke();
+        } else if (e.isElite || e.role === 'leader') {
+          miniCtx.fillStyle = '#f59e0b';
+          miniCtx.beginPath(); miniCtx.arc(ex, ey, 2.3, 0, Math.PI * 2); miniCtx.fill();
+        } else {
+          miniCtx.fillStyle = 'rgba(248, 113, 113, 0.88)';
+          miniCtx.beginPath(); miniCtx.arc(ex, ey, 1.5, 0, Math.PI * 2); miniCtx.fill();
+        }
+      }
+    }
+
+    // 4. 最近未擊敗區域 Boss 方向指標（範圍內顯示紅金光點，範圍外貼邊顯示指向箭頭）
     if (RPG.bosses) {
       const nearest = RPG.bosses.getNearestUndefeatedBoss(player);
       if (nearest) {
-        const bx = mw / 2 + (nearest.def.x - player.x) * ms;
-        const by = mh / 2 + (nearest.def.y - player.y) * ms;
-        const inBounds = bx >= 8 && bx <= mw - 8 && by >= 8 && by <= mh - 8;
+        const bx = toMx(nearest.def.x), by = toMy(nearest.def.y);
+        const pad = 7;
+        const inBounds = bx >= pad && bx <= mw - pad && by >= pad && by <= mh - pad;
         const ang = Math.atan2(nearest.def.y - player.y, nearest.def.x - player.x);
-        const ix = inBounds ? bx : (mw / 2 + Math.cos(ang) * (mw / 2 - 8));
-        const iy = inBounds ? by : (mh / 2 + Math.sin(ang) * (mh / 2 - 8));
-        miniCtx.fillStyle = '#ef4444';
-        miniCtx.beginPath(); miniCtx.arc(ix, iy, 4.5, 0, Math.PI * 2); miniCtx.fill();
-        miniCtx.strokeStyle = '#fde047'; miniCtx.lineWidth = 1.5; miniCtx.stroke();
+        if (inBounds) {
+          miniCtx.fillStyle = '#ef4444';
+          miniCtx.beginPath(); miniCtx.arc(bx, by, 4, 0, Math.PI * 2); miniCtx.fill();
+          miniCtx.strokeStyle = '#fde047'; miniCtx.lineWidth = 1.3; miniCtx.stroke();
+        } else {
+          const ix = Math.max(pad, Math.min(mw - pad, mw * 0.5 + Math.cos(ang) * (mw * 0.5 - pad)));
+          const iy = Math.max(pad, Math.min(mh - pad, mh * 0.5 + Math.sin(ang) * (mh * 0.5 - pad)));
+          miniCtx.save();
+          miniCtx.translate(ix, iy);
+          miniCtx.rotate(ang);
+          miniCtx.fillStyle = '#ef4444';
+          miniCtx.strokeStyle = '#fde047';
+          miniCtx.lineWidth = 1.1;
+          miniCtx.beginPath();
+          miniCtx.moveTo(4.5, 0); miniCtx.lineTo(-3.2, -3.2); miniCtx.lineTo(-1.6, 0); miniCtx.lineTo(-3.2, 3.2);
+          miniCtx.closePath(); miniCtx.fill(); miniCtx.stroke();
+          miniCtx.restore();
+        }
       }
     }
-    miniCtx.fillStyle = '#fde047'; miniCtx.beginPath(); miniCtx.arc(mw / 2, mh / 2, 3.5, 0, Math.PI * 2); miniCtx.fill();
+
+    // 5. 玩家朝向金箭頭（清楚標示目前朝向）
+    const pAng = Math.atan2(player.dirY || 1, player.dirX || 0);
+    miniCtx.save();
+    miniCtx.translate(mw * 0.5, mh * 0.5);
+    miniCtx.rotate(pAng);
+    miniCtx.fillStyle = '#fde047';
+    miniCtx.strokeStyle = '#181410';
+    miniCtx.lineWidth = 1.2;
+    miniCtx.beginPath();
+    miniCtx.moveTo(5.2, 0);
+    miniCtx.lineTo(-3.6, -3.4);
+    miniCtx.lineTo(-1.8, 0);
+    miniCtx.lineTo(-3.6, 3.4);
+    miniCtx.closePath();
+    miniCtx.fill();
+    miniCtx.stroke();
+    miniCtx.restore();
+
+    // 6. 細緻內暗角與北方羅盤 N 標記
+    miniCtx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+    miniCtx.lineWidth = 2;
+    miniCtx.strokeRect(1, 1, mw - 2, mh - 2);
+    miniCtx.font = '700 8px sans-serif';
+    miniCtx.textAlign = 'center';
+    miniCtx.textBaseline = 'top';
+    miniCtx.fillStyle = 'rgba(12, 16, 24, 0.72)';
+    miniCtx.fillRect(mw * 0.5 - 6, 2, 12, 10);
+    miniCtx.fillStyle = '#e0a44b';
+    miniCtx.fillText('N', mw * 0.5, 3);
+
     st.miniDrawCount++;
+  }
+
+  function drawMapLabel(ctx, text, x, y, fillCol, fontStr) {
+    ctx.font = fontStr || '700 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(8, 12, 18, 0.88)';
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = fillCol || '#f8fafc';
+    ctx.fillText(text, x, y);
   }
 
   function renderWorldMap() {
@@ -845,7 +956,6 @@
     const worldCanvas = RPG.dom.worldCanvas;
     const worldCtx = RPG.dom.worldCtx;
     const BIOMES = RPG.config.BIOMES;
-    const CHUNK_SIZE = RPG.config.CHUNK_SIZE;
 
     // 依實際 CSS 顯示尺寸與裝置 DPR 動態對齊解析度，徹底消除橫式壓縮變形與模糊
     const rect = worldCanvas.getBoundingClientRect();
@@ -859,20 +969,49 @@
     worldCtx.setTransform(mapDpr, 0, 0, mapDpr, 0, 0);
 
     const w = cssW, h = cssH;
-    worldCtx.fillStyle = '#062033'; worldCtx.fillRect(0, 0, w, h);
+    worldCtx.fillStyle = '#041625';
+    worldCtx.fillRect(0, 0, w, h);
+
     const scale = 0.024 * st.worldMapZoom;
     const centerWorldX = player.x + (st.worldMapPanX || 0);
     const centerWorldY = player.y + (st.worldMapPanY || 0);
-    const cx = w / 2 - centerWorldX * scale, cy = h / 2 - centerWorldY * scale;
+    const cx = w / 2 - centerWorldX * scale;
+    const cy = h / 2 - centerWorldY * scale;
     const wd = RPG.worldData;
 
-    if (wd) {
-      // 主大陸與 5 座外島沙岸與陸地輪廓
-      worldCtx.fillStyle = 'rgba(203, 182, 146, 0.25)';
-      wd.MAINLAND_SHAPES.forEach(s => {
-        worldCtx.beginPath(); worldCtx.ellipse(cx + s.x * scale, cy + s.y * scale, (s.rx + 46) * scale, (s.ry + 46) * scale, 0, 0, Math.PI * 2); worldCtx.fill();
-      });
-      worldCtx.fillStyle = 'rgba(47, 111, 68, 0.42)';
+    // 0. 鋪滿整個畫布的無縫航海經緯格線（不受離屏圖塊邊界限制）
+    worldCtx.save();
+    worldCtx.strokeStyle = 'rgba(148, 210, 235, 0.055)';
+    worldCtx.lineWidth = 1;
+    const gridStep = 1600;
+    const startGx = Math.floor((centerWorldX - w / (2 * scale)) / gridStep) * gridStep;
+    const endGx = centerWorldX + w / (2 * scale) + gridStep;
+    for (let gx = startGx; gx <= endGx; gx += gridStep) {
+      const sx = Math.round(cx + gx * scale) + 0.5;
+      worldCtx.beginPath(); worldCtx.moveTo(sx, 0); worldCtx.lineTo(sx, h); worldCtx.stroke();
+    }
+    const startGy = Math.floor((centerWorldY - h / (2 * scale)) / gridStep) * gridStep;
+    const endGy = centerWorldY + h / (2 * scale) + gridStep;
+    for (let gy = startGy; gy <= endGy; gy += gridStep) {
+      const sy = Math.round(cy + gy * scale) + 0.5;
+      worldCtx.beginPath(); worldCtx.moveTo(0, sy); worldCtx.lineTo(w, sy); worldCtx.stroke();
+    }
+    worldCtx.restore();
+
+    // 1. 繪製 1:1 真實手繪世界彩繪底圖（含深淺海域、沙岸、無縫平滑生態地磚、道路、湖泊、河流、山脈、橋樑、微型樹冠）
+    const atlasApi = RPG.worldMapAtlas;
+    const atlas = atlasApi && atlasApi.getAtlas ? atlasApi.getAtlas(true) : null;
+    if (atlas) {
+      worldCtx.imageSmoothingEnabled = true;
+      worldCtx.drawImage(
+        atlas,
+        cx + atlasApi.BOUNDS.minX * scale,
+        cy + atlasApi.BOUNDS.minY * scale,
+        atlasApi.WORLD_W * scale,
+        atlasApi.WORLD_H * scale
+      );
+    } else if (wd) {
+      worldCtx.fillStyle = 'rgba(47, 111, 68, 0.55)';
       wd.MAINLAND_SHAPES.forEach(s => {
         worldCtx.beginPath(); worldCtx.ellipse(cx + s.x * scale, cy + s.y * scale, s.rx * scale, s.ry * scale, 0, 0, Math.PI * 2); worldCtx.fill();
       });
@@ -882,131 +1021,236 @@
       });
     }
 
+    // 2. 已探索區塊中尚未開啟的寶箱圖示
+    const chestImg = RPG.mapAssets && RPG.mapAssets.getPropImg ? RPG.mapAssets.getPropImg('chest_closed') : null;
     st.exploredChunks.forEach(key => {
       const [gx, gy] = key.split(',').map(Number);
       const ch = RPG.world.getChunk(gx, gy);
-      if (ch.biome === 'ocean') return;
-      worldCtx.fillStyle = (BIOMES[ch.biome] || BIOMES.meadow).bg;
-      worldCtx.fillRect(cx + ch.ox * scale, cy + ch.oy * scale, CHUNK_SIZE * scale + 1, CHUNK_SIZE * scale + 1);
-      ch.chests.forEach(c => {
-        if (c.opened) return;
-        worldCtx.fillStyle = '#c084fc';
-        worldCtx.fillRect(cx + c.x * scale - 2, cy + c.y * scale - 2, 4, 4);
-      });
+      if (!ch || ch.biome === 'ocean' || !ch.chests) return;
+      for (let i = 0; i < ch.chests.length; i++) {
+        const c = ch.chests[i];
+        if (c.opened) continue;
+        const bx = cx + c.x * scale, by = cy + c.y * scale;
+        if (bx < -12 || bx > w + 12 || by < -12 || by > h + 12) continue;
+        if (chestImg && st.worldMapZoom >= 1.1) {
+          worldCtx.drawImage(chestImg, bx - 6, by - 6, 12, 12);
+        } else {
+          worldCtx.fillStyle = '#c084fc';
+          worldCtx.beginPath();
+          worldCtx.moveTo(bx, by - 3.5); worldCtx.lineTo(bx + 3.5, by);
+          worldCtx.lineTo(bx, by + 3.5); worldCtx.lineTo(bx - 3.5, by);
+          worldCtx.closePath(); worldCtx.fill();
+          worldCtx.strokeStyle = '#fde047'; worldCtx.lineWidth = 0.9; worldCtx.stroke();
+        }
+      }
     });
 
-    if (wd) {
-      // 踩踏主徑與支線
-      worldCtx.strokeStyle = 'rgba(214, 184, 138, 0.62)';
-      worldCtx.lineWidth = Math.max(1.5, 2.2 * st.worldMapZoom * 0.6);
-      wd.MAIN_TRAILS.forEach(pts => {
-        worldCtx.beginPath();
-        pts.forEach((p, idx) => idx === 0 ? worldCtx.moveTo(cx + p[0] * scale, cy + p[1] * scale) : worldCtx.lineTo(cx + p[0] * scale, cy + p[1] * scale));
-        worldCtx.stroke();
-      });
-      if (st.worldMapZoom >= 1.1) {
-        worldCtx.strokeStyle = 'rgba(214, 184, 138, 0.35)';
-        worldCtx.lineWidth = 1.2;
-        worldCtx.setLineDash([4, 5]);
-        wd.SIDE_TRAILS.forEach(pts => {
-          worldCtx.beginPath();
-          pts.forEach((p, idx) => idx === 0 ? worldCtx.moveTo(cx + p[0] * scale, cy + p[1] * scale) : worldCtx.lineTo(cx + p[0] * scale, cy + p[1] * scale));
-          worldCtx.stroke();
-        });
-        worldCtx.setLineDash([]);
-      }
-      // 湖泊、河流、橋樑與山脈
-      wd.LAKES.forEach(lk => {
-        worldCtx.fillStyle = lk.frozen ? '#bae6fd' : '#0284c7';
-        worldCtx.beginPath(); worldCtx.ellipse(cx + lk.x * scale, cy + lk.y * scale, lk.rx * scale, lk.ry * scale, 0, 0, Math.PI * 2); worldCtx.fill();
-      });
-      worldCtx.strokeStyle = 'rgba(56, 189, 248, 0.88)';
-      worldCtx.lineWidth = Math.max(2, 3.2 * st.worldMapZoom * 0.55);
-      wd.RIVERS.forEach(rv => {
-        worldCtx.beginPath();
-        rv.pts.forEach((p, idx) => idx === 0 ? worldCtx.moveTo(cx + p[0] * scale, cy + p[1] * scale) : worldCtx.lineTo(cx + p[0] * scale, cy + p[1] * scale));
-        worldCtx.stroke();
-      });
-      worldCtx.strokeStyle = '#fde68a';
-      worldCtx.lineWidth = Math.max(2.6, 4 * st.worldMapZoom * 0.55);
-      wd.BRIDGES.forEach(b => {
-        worldCtx.beginPath(); worldCtx.moveTo(cx + b.x1 * scale, cy + b.y1 * scale); worldCtx.lineTo(cx + b.x2 * scale, cy + b.y2 * scale); worldCtx.stroke();
-      });
-      worldCtx.strokeStyle = 'rgba(100, 116, 139, 0.88)';
-      worldCtx.lineWidth = Math.max(2.8, 4.2 * st.worldMapZoom * 0.55);
-      wd.MOUNTAIN_BARRIERS.forEach(m => {
-        worldCtx.beginPath(); worldCtx.moveTo(cx + m.x1 * scale, cy + m.y1 * scale); worldCtx.lineTo(cx + m.x2 * scale, cy + m.y2 * scale); worldCtx.stroke();
-      });
-
-      // 放大時顯示區域名稱與建議等級
-      if (st.worldMapZoom >= 1.25) {
-        worldCtx.font = 'bold 9.5px sans-serif';
-        worldCtx.textAlign = 'center';
-        worldCtx.textBaseline = 'middle';
-        wd.REGIONS.concat(wd.ISLANDS).forEach(rg => {
-          const rx = cx + rg.x * scale, ry = cy + rg.y * scale;
-          worldCtx.fillStyle = 'rgba(255,255,255,0.52)';
-          worldCtx.fillText(rg.name + ' Lv.' + rg.minLv + '-' + rg.maxLv, rx, ry);
-        });
+    // 3. 16 大區域與外島名稱＋等級標示（僅於放大 >= 1.35x 顯示，並自動避讓鄰近 Boss 與玩家標記，零重疊）
+    if (wd && st.worldMapZoom >= 1.35) {
+      const bossDefs = RPG.data.BOSS_DEFINITIONS || [];
+      const pScrX = cx + player.x * scale, pScrY = cy + player.y * scale;
+      const allZones = wd.REGIONS.concat(wd.ISLANDS);
+      for (let i = 0; i < allZones.length; i++) {
+        const rg = allZones[i];
+        let rx = cx + rg.x * scale, ry = cy + rg.y * scale;
+        if (rx < -60 || rx > w + 60 || ry < -20 || ry > h + 20) continue;
+        // 若太靠近玩家或任一 Boss 徽章則向下微移避免撞字
+        let crowded = Math.hypot(rx - pScrX, ry - pScrY) < 34;
+        if (!crowded) {
+          for (let bi = 0; bi < bossDefs.length; bi++) {
+            if (Math.hypot(rx - (cx + bossDefs[bi].x * scale), ry - (cy + bossDefs[bi].y * scale)) < 32) {
+              crowded = true; break;
+            }
+          }
+        }
+        if (crowded) ry += 26;
+        drawMapLabel(worldCtx, rg.name, rx, ry - 4, 'rgba(248, 244, 232, 0.86)', '700 10px "Noto Sans TC", sans-serif');
+        drawMapLabel(worldCtx, 'Lv.' + rg.minLv + '–' + rg.maxLv, rx, ry + 8, 'rgba(224, 186, 114, 0.86)', '700 8.5px "JetBrains Mono", monospace');
       }
     }
 
-    // 據點與名稱（已探索為亮綠，未探索放大可見淡灰）
-    st.discoveredSettlements.forEach(s => {
-      const sx = cx + s.x * scale, sy = cy + s.y * scale;
-      worldCtx.fillStyle = '#34d399';
-      worldCtx.beginPath(); worldCtx.arc(sx, sy, 5, 0, Math.PI * 2); worldCtx.fill();
-      worldCtx.strokeStyle = '#fff'; worldCtx.lineWidth = 1.2; worldCtx.stroke();
-      if (st.worldMapZoom >= 1.0) {
-        worldCtx.font = 'bold 9.5px sans-serif'; worldCtx.textAlign = 'center'; worldCtx.fillStyle = '#a7f3d0';
-        worldCtx.fillText(s.name, sx, sy - 10);
-      }
-    });
+    // 4. 全部 9 座安全據點（使用真實 cottage / tower 小圖示；已發現亮綠金框、未發現放大可見淡灰提示）
+    if (wd && wd.SETTLEMENTS) {
+      const cottageImg = RPG.mapAssets && RPG.mapAssets.getPropImg ? RPG.mapAssets.getPropImg('cottage') : null;
+      const towerImg = RPG.mapAssets && RPG.mapAssets.getPropImg ? RPG.mapAssets.getPropImg('tower') : null;
+      for (let i = 0; i < wd.SETTLEMENTS.length; i++) {
+        const s = wd.SETTLEMENTS[i];
+        const discovered = st.discoveredSettlements.has(s.key);
+        if (!discovered && st.worldMapZoom < 1.15) continue;
+        const sx = cx + s.x * scale, sy = cy + s.y * scale;
+        if (sx < -24 || sx > w + 24 || sy < -24 || sy > h + 24) continue;
 
-    // 12 位區域 Boss 位置（依與玩家等級差上色）
+        const pinR = discovered ? Math.max(7.5, Math.min(10.5, 7 + st.worldMapZoom * 1.8)) : 6;
+        worldCtx.save();
+        worldCtx.globalAlpha = discovered ? 1 : 0.62;
+        worldCtx.fillStyle = discovered ? 'rgba(13, 36, 32, 0.92)' : 'rgba(22, 28, 38, 0.82)';
+        worldCtx.beginPath(); worldCtx.arc(sx, sy, pinR, 0, Math.PI * 2); worldCtx.fill();
+        worldCtx.strokeStyle = discovered ? '#34d399' : '#94a3b8';
+        worldCtx.lineWidth = discovered ? 1.8 : 1.1;
+        worldCtx.stroke();
+
+        const bImg = (s.type === 'town') ? (towerImg || cottageImg) : (cottageImg || towerImg);
+        if (bImg) {
+          const isz = pinR * 1.48;
+          worldCtx.drawImage(bImg, sx - isz * 0.5, sy - isz * 0.52, isz, isz);
+        } else {
+          worldCtx.fillStyle = discovered ? '#6ee7b7' : '#cbd5e1';
+          worldCtx.beginPath(); worldCtx.arc(sx, sy, 3.2, 0, Math.PI * 2); worldCtx.fill();
+        }
+        worldCtx.restore();
+
+        if ((discovered && st.worldMapZoom >= 0.95) || st.worldMapZoom >= 1.55) {
+          drawMapLabel(
+            worldCtx,
+            s.name,
+            sx,
+            sy - pinR - 7,
+            discovered ? '#a7f3d0' : 'rgba(203, 213, 225, 0.78)',
+            '700 9.5px "Noto Sans TC", sans-serif'
+          );
+        }
+      }
+    }
+
+    // 5. 12 位區域 Boss 實景頭像徽章（依縮放自適應大小；總覽縮小隱藏長字免撞字，放大即顯名稱與等級）
     if (RPG.data.BOSS_DEFINITIONS) {
       const defeated = new Set(player.defeatedBosses || []);
-      RPG.data.BOSS_DEFINITIONS.forEach(b => {
+      const bR = Math.max(6.8, Math.min(13.5, 5.2 + st.worldMapZoom * 4.4));
+      const showFullBossName = st.worldMapZoom >= 1.15;
+      const showShortBossLv = !showFullBossName && st.worldMapZoom >= 0.82;
+      for (let i = 0; i < RPG.data.BOSS_DEFINITIONS.length; i++) {
+        const b = RPG.data.BOSS_DEFINITIONS[i];
         const bx = cx + b.x * scale, by = cy + b.y * scale;
+        if (bx < -36 || bx > w + 36 || by < -36 || by > h + 36) continue;
         const isDone = defeated.has(b.id);
-        worldCtx.fillStyle = isDone ? 'rgba(16, 185, 129, 0.85)' : 'rgba(220, 38, 38, 0.9)';
-        worldCtx.beginPath(); worldCtx.arc(bx, by, 7.5, 0, Math.PI * 2); worldCtx.fill();
-        worldCtx.strokeStyle = '#fde047'; worldCtx.lineWidth = 1.5; worldCtx.stroke();
-        worldCtx.font = 'bold 9.5px sans-serif'; worldCtx.textAlign = 'center'; worldCtx.textBaseline = 'middle';
-        worldCtx.fillStyle = '#fff';
-        worldCtx.fillText(isDone ? '✓' : '💀', bx, by + 0.5);
-        worldCtx.font = 'bold 9px sans-serif';
-        worldCtx.fillStyle = isDone ? '#6ee7b7' : getLevelColor(b.dangerLv, player.level);
-        worldCtx.fillText(b.name + ' Lv.' + b.dangerLv, bx, by + 13);
-      });
+        const spEnt = RPG.sprites && RPG.sprites.getEntry ? RPG.sprites.getEntry(b.id) : null;
+
+        // 徽章底圓
+        worldCtx.save();
+        worldCtx.fillStyle = isDone ? 'rgba(6, 78, 59, 0.92)' : 'rgba(69, 10, 10, 0.92)';
+        worldCtx.beginPath(); worldCtx.arc(bx, by, bR, 0, Math.PI * 2); worldCtx.fill();
+
+        // 圓形裁切繪製 Boss 實景頭像（影格 0）
+        if (spEnt && spEnt.loaded && !spEnt.failed) {
+          worldCtx.save();
+          worldCtx.beginPath(); worldCtx.arc(bx, by, bR - 1.1, 0, Math.PI * 2); worldCtx.clip();
+          const psz = bR * 2.15;
+          worldCtx.drawImage(spEnt.img, 0, 0, spEnt.fw, spEnt.fh, bx - psz * 0.5, by - psz * 0.48, psz, psz);
+          worldCtx.restore();
+        } else {
+          worldCtx.font = '700 9px sans-serif'; worldCtx.textAlign = 'center'; worldCtx.textBaseline = 'middle';
+          worldCtx.fillStyle = '#fff';
+          worldCtx.fillText(isDone ? '✓' : '!', bx, by + 0.5);
+        }
+
+        // 外環邊框
+        worldCtx.strokeStyle = isDone ? '#34d399' : '#f87171';
+        worldCtx.lineWidth = Math.max(1.4, Math.min(2.1, bR * 0.18));
+        worldCtx.beginPath(); worldCtx.arc(bx, by, bR, 0, Math.PI * 2); worldCtx.stroke();
+        if (!isDone) {
+          worldCtx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
+          worldCtx.lineWidth = 0.85;
+          worldCtx.beginPath(); worldCtx.arc(bx, by, bR + 1.3, 0, Math.PI * 2); worldCtx.stroke();
+        } else {
+          // 已擊敗小綠勾角標
+          worldCtx.fillStyle = '#10b981';
+          worldCtx.beginPath(); worldCtx.arc(bx + bR * 0.68, by + bR * 0.68, 4.2, 0, Math.PI * 2); worldCtx.fill();
+          worldCtx.strokeStyle = '#052e16'; worldCtx.lineWidth = 1; worldCtx.stroke();
+          worldCtx.font = '700 7px sans-serif'; worldCtx.textAlign = 'center'; worldCtx.textBaseline = 'middle';
+          worldCtx.fillStyle = '#fff'; worldCtx.fillText('✓', bx + bR * 0.68, by + bR * 0.7);
+        }
+        worldCtx.restore();
+
+        if (showFullBossName) {
+          drawMapLabel(
+            worldCtx,
+            b.name + ' Lv.' + b.dangerLv,
+            bx,
+            by + bR + 8,
+            isDone ? '#6ee7b7' : getLevelColor(b.dangerLv, player.level),
+            '700 9px "Noto Sans TC", sans-serif'
+          );
+        } else if (showShortBossLv) {
+          drawMapLabel(
+            worldCtx,
+            'Lv.' + b.dangerLv,
+            bx,
+            by + bR + 7,
+            isDone ? '#6ee7b7' : getLevelColor(b.dangerLv, player.level),
+            '700 8px "JetBrains Mono", monospace'
+          );
+        }
+      }
     }
 
-    // 超清晰「你在這裡」玩家定位標記（發光外環 + 朝向指標 + 醒目標籤）
+    // 6. 超清晰「你在這裡」玩家定位標記（實景主角頭像 + 金色光環 + 朝向箭頭 + 膠囊標籤）
     const px = cx + player.x * scale, py = cy + player.y * scale;
-    worldCtx.fillStyle = 'rgba(250, 204, 21, 0.28)';
-    worldCtx.beginPath(); worldCtx.arc(px, py, 14, 0, Math.PI * 2); worldCtx.fill();
-    worldCtx.strokeStyle = '#fde047'; worldCtx.lineWidth = 2;
-    worldCtx.beginPath(); worldCtx.arc(px, py, 10, 0, Math.PI * 2); worldCtx.stroke();
-    // 朝向小箭頭
+    const pEnt = RPG.sprites && RPG.sprites.getEntry ? RPG.sprites.getEntry('player') : null;
+    worldCtx.fillStyle = 'rgba(250, 204, 21, 0.24)';
+    worldCtx.beginPath(); worldCtx.arc(px, py, 16, 0, Math.PI * 2); worldCtx.fill();
+    worldCtx.strokeStyle = '#fde047'; worldCtx.lineWidth = 1.8;
+    worldCtx.beginPath(); worldCtx.arc(px, py, 11.5, 0, Math.PI * 2); worldCtx.stroke();
+
+    // 朝向指示箭頭
     const dirAng = Math.atan2(player.dirY || 1, player.dirX || 0);
     worldCtx.save();
     worldCtx.translate(px, py);
     worldCtx.rotate(dirAng);
-    worldCtx.fillStyle = '#ffffff';
-    worldCtx.beginPath(); worldCtx.moveTo(13, 0); worldCtx.lineTo(6, -4.5); worldCtx.lineTo(6, 4.5); worldCtx.closePath(); worldCtx.fill();
+    worldCtx.fillStyle = '#fde047';
+    worldCtx.strokeStyle = '#181410';
+    worldCtx.lineWidth = 1;
+    worldCtx.beginPath(); worldCtx.moveTo(16, 0); worldCtx.lineTo(10, -4); worldCtx.lineTo(10, 4); worldCtx.closePath();
+    worldCtx.fill(); worldCtx.stroke();
     worldCtx.restore();
-    // 核心金點
+
+    // 主角頭像圓章
+    worldCtx.fillStyle = '#1c1814';
+    worldCtx.beginPath(); worldCtx.arc(px, py, 8.5, 0, Math.PI * 2); worldCtx.fill();
+    if (pEnt && pEnt.loaded && !pEnt.failed) {
+      worldCtx.save();
+      worldCtx.beginPath(); worldCtx.arc(px, py, 7.6, 0, Math.PI * 2); worldCtx.clip();
+      worldCtx.drawImage(pEnt.img, 0, 0, pEnt.fw, pEnt.fh, px - 9, py - 9, 18, 18);
+      worldCtx.restore();
+    } else {
+      worldCtx.fillStyle = '#fde047';
+      worldCtx.beginPath(); worldCtx.arc(px, py, 5, 0, Math.PI * 2); worldCtx.fill();
+    }
+    worldCtx.strokeStyle = '#fde047'; worldCtx.lineWidth = 1.8;
+    worldCtx.beginPath(); worldCtx.arc(px, py, 8.5, 0, Math.PI * 2); worldCtx.stroke();
+
+    // 醒目「你」標籤
+    worldCtx.fillStyle = 'rgba(15, 23, 42, 0.90)';
+    worldCtx.fillRect(px - 18, py - 27, 36, 14);
+    worldCtx.strokeStyle = '#fde047'; worldCtx.lineWidth = 1.1;
+    worldCtx.strokeRect(px - 18, py - 27, 36, 14);
+    worldCtx.font = '700 9.5px "Noto Sans TC", sans-serif';
+    worldCtx.textAlign = 'center'; worldCtx.textBaseline = 'middle';
     worldCtx.fillStyle = '#fde047';
-    worldCtx.beginPath(); worldCtx.arc(px, py, 5.5, 0, Math.PI * 2); worldCtx.fill();
-    worldCtx.strokeStyle = '#090d16'; worldCtx.lineWidth = 1.8; worldCtx.stroke();
-    // 醒目「📍 你」膠囊標籤
-    worldCtx.font = '900 10px sans-serif'; worldCtx.textAlign = 'center'; worldCtx.textBaseline = 'middle';
-    worldCtx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-    worldCtx.fillRect(px - 22, py - 28, 44, 15);
-    worldCtx.strokeStyle = '#fde047'; worldCtx.lineWidth = 1.2;
-    worldCtx.strokeRect(px - 22, py - 28, 44, 15);
-    worldCtx.fillStyle = '#fde047';
-    worldCtx.fillText('📍 你', px, py - 20.5);
+    worldCtx.fillText('你在這', px, py - 20);
+
+    // 7. 右上古銅指北針 & 左下縮放倍率角標
+    const cpx = w - 22, cpy = 22;
+    worldCtx.save();
+    worldCtx.fillStyle = 'rgba(12, 17, 26, 0.72)';
+    worldCtx.beginPath(); worldCtx.arc(cpx, cpy, 14, 0, Math.PI * 2); worldCtx.fill();
+    worldCtx.strokeStyle = 'rgba(224, 164, 75, 0.55)'; worldCtx.lineWidth = 1.2; worldCtx.stroke();
+    worldCtx.fillStyle = '#ef4444';
+    worldCtx.beginPath(); worldCtx.moveTo(cpx, cpy - 9); worldCtx.lineTo(cpx + 3, cpy); worldCtx.lineTo(cpx - 3, cpy); worldCtx.closePath(); worldCtx.fill();
+    worldCtx.fillStyle = '#cbd5e1';
+    worldCtx.beginPath(); worldCtx.moveTo(cpx, cpy + 9); worldCtx.lineTo(cpx + 3, cpy); worldCtx.lineTo(cpx - 3, cpy); worldCtx.closePath(); worldCtx.fill();
+    worldCtx.font = '700 8px sans-serif'; worldCtx.textAlign = 'center'; worldCtx.textBaseline = 'bottom';
+    worldCtx.fillStyle = '#e0a44b';
+    worldCtx.fillText('N', cpx, cpy - 10);
+    worldCtx.restore();
+
+    worldCtx.fillStyle = 'rgba(12, 17, 26, 0.72)';
+    worldCtx.fillRect(8, h - 22, 46, 15);
+    worldCtx.strokeStyle = 'rgba(239, 233, 222, 0.16)'; worldCtx.lineWidth = 1;
+    worldCtx.strokeRect(8, h - 22, 46, 15);
+    worldCtx.font = '700 9.5px "JetBrains Mono", monospace';
+    worldCtx.textAlign = 'center'; worldCtx.textBaseline = 'middle';
+    worldCtx.fillStyle = '#cbd5e1';
+    worldCtx.fillText(st.worldMapZoom.toFixed(1) + '×', 31, h - 14.5);
   }
 
   RPG.render = {

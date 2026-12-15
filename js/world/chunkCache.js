@@ -4,7 +4,7 @@
   // 手繪無縫地磚與透明造景物件載入器 + 零卡頓分幀 Chunk 離屏快取（100% 離線 file:// 相容）
   const TERRAIN_BASE = 'assets/terrain/';
   const PROP_BASE = 'assets/props/';
-  const CACHE_TAG = '?v=1.6.1';
+  const CACHE_TAG = '?v=1.7.0';
 
   const TERRAIN_KEYS = [
     'meadow', 'forest', 'plaza', 'hills', 'desert', 'dirt',
@@ -79,6 +79,12 @@
         rec.loaded = true;
         loadedTerrainCount++;
         terrainAssetVersion++;
+        if (loadedTerrainCount >= TERRAIN_KEYS.length && RPG.render && RPG.render.renderWorldMap) {
+          const m = RPG.$ && RPG.$('map-modal');
+          if (m && m.classList.contains('open')) {
+            requestAnimationFrame(() => RPG.render.renderWorldMap());
+          }
+        }
       };
       img.onerror = function () { rec.failed = true; };
       img.src = TERRAIN_BASE + k + '.jpg' + CACHE_TAG;
@@ -417,8 +423,13 @@
       terrainTotal: TERRAIN_KEYS.length,
       propsLoaded: loadedPropCount,
       propsTotal: PROP_KEYS.length,
-      cachedChunks: chunkCache.size
+      cachedChunks: chunkCache.size,
+      assetVersion: terrainAssetVersion
     };
+  }
+
+  function getAssetVersion() {
+    return terrainAssetVersion;
   }
 
   RPG.mapAssets = {
@@ -431,6 +442,7 @@
     getChunkTerrainCanvas,
     prebakeOneAhead,
     resolvePropAssetKey,
+    getAssetVersion,
     getStats
   };
 })(window.RPG = window.RPG || {});
