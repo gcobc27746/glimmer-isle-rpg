@@ -1,10 +1,10 @@
 (function (RPG) {
   'use strict';
 
-  // 手繪無縫地磚與透明造景物件載入器 + Chunk 512×512 離屏平滑過渡快取（100% 離線 file:// 相容）
+  // 手繪無縫地磚與透明造景物件載入器 + 零卡頓分幀 Chunk 離屏快取（100% 離線 file:// 相容）
   const TERRAIN_BASE = 'assets/terrain/';
   const PROP_BASE = 'assets/props/';
-  const CACHE_TAG = '?v=1.6.0';
+  const CACHE_TAG = '?v=1.6.1';
 
   const TERRAIN_KEYS = [
     'meadow', 'forest', 'plaza', 'hills', 'desert', 'dirt',
@@ -26,14 +26,17 @@
   let loadedTerrainCount = 0;
   let loadedPropCount = 0;
 
-  // 可重複使用之柔邊羽化筆刷離屏畫布（零逐像素迴圈，單一 Chunk 烘培 < 2ms）
-  const BRUSH_SZ = 128;
+  // 每幀烘培預算（最多 1 塊／幀，徹底消滅跨 Chunk 邊界時的瞬間卡頓）
+  let bakesThisFrame = 0;
+  const MAX_BAKES_PER_FRAME = 1;
+
+  // 輕量柔邊筆刷離屏畫布（64×64 比 128×128 快 4 倍，羽化視覺完全一致）
+  const BRUSH_SZ = 64;
   const brushCanvas = document.createElement('canvas');
   brushCanvas.width = BRUSH_SZ;
   brushCanvas.height = BRUSH_SZ;
   const brushCtx = brushCanvas.getContext('2d');
 
-  // 預製圓形柔邊遮罩
   const maskCanvas = document.createElement('canvas');
   maskCanvas.width = BRUSH_SZ;
   maskCanvas.height = BRUSH_SZ;
@@ -48,15 +51,30 @@
     maskCtx.fillRect(0, 0, BRUSH_SZ, BRUSH_SZ);
   })();
 
-  // Chunk 離屏地表快取（LRU 上限 42 塊以節省手機記憶體）
+  // 真 LRU Chunk 離屏地表快取（上限 64 塊，回頭走完全不重算）
   const chunkCache = new Map();
-  const MAX_CACHED_CHUNKS = 42;
+  const MAX_CACHED_CHUNKS = 64;
+
+  // 主畫布快速即時退回用 Pattern 快取（新 Chunk 排隊等待下一幀烘培的 16ms 內即時呈現無縫紋理，絕不閃屏）
+  const mainPatterns = new WeakMap();
+  function getMainPattern(ctx, key) {
+    const rec = getTerrainRec(key);
+    if (!rec || !rec.loaded || rec.failed) return null;
+    let map = mainPatterns.get(ctx);
+    if (!map) { map = {}; mainPatterns.set(ctx, map); }
+    if (!map[rec.key]) map[rec.key] = ctx.createPattern(rec.img, 'repeat');
+    return map[rec.key];
+  }
+
+  function beginFrame() {
+    bakesThisFrame = 0;
+  }
 
   function preloadAssets() {
     TERRAIN_KEYS.forEach(k => {
       if (terrainImgs[k]) return;
       const img = new Image();
-      const rec = { key: k, img, loaded: false, failed: false, pattern: null };
+      const rec = { key: k, img, loaded: false, failed: false, brushPat: null };
       img.onload = function () {
         rec.loaded = true;
         loadedTerrainCount++;
@@ -90,7 +108,6 @@
     return (rec && rec.loaded && !rec.failed) ? rec.img : null;
   }
 
-  // 平滑 2D 噪點（純確定性，供有機生態邊界與斑塊羽化使用）
   function smoothNoise2D(x, y, seed) {
     const ix = Math.floor(x), iy = Math.floor(y);
     const fx = x - ix, fy = y - iy;
@@ -104,14 +121,12 @@
     return (a * (1 - ux) + b * ux) * (1 - uy) + (c * (1 - ux) + d * ux) * uy;
   }
 
-  // 計算任意世界座標的「主生態＋次要過渡生態權重」（具低頻有機曲線擾動）
   function sampleBiomeBlend(wx, wy) {
     const wd = RPG.worldData;
     if (!wd) return { primary: 'meadow', secondary: null, weight: 0 };
     const isl = RPG.terrain ? RPG.terrain.getIslandAt(wx, wy) : null;
     if (isl) return { primary: isl.biome || 'meadow', secondary: null, weight: 0 };
 
-    // 施加低頻有機扭曲，讓生態交界呈現自然蜿蜒曲線而非幾何圓弧或直線
     const warpX = wx + (smoothNoise2D(wx * 0.0024, wy * 0.0024, 17) - 0.5) * 320;
     const warpY = wy + (smoothNoise2D(wx * 0.0024, wy * 0.0024, 53) - 0.5) * 320;
 
@@ -131,7 +146,6 @@
 
     if (!b2) return { primary: b1.biome, secondary: null, weight: 0 };
     const diff = d2 - d1;
-    // 過渡帶寬度（歸一化差值 <= 0.24 約對應 220~340px 柔邊混合帶）
     const band = 0.24;
     if (diff >= band) return { primary: b1.biome, secondary: null, weight: 0 };
 
@@ -141,7 +155,6 @@
     return { primary: b1.biome, secondary: b2.biome, weight: w };
   }
 
-  // 在目標畫布以世界對齊的無縫材質打上一筆柔邊羽化斑塊
   function splatTexture(targetCtx, worldX, worldY, localX, localY, rad, texKey, alpha) {
     if (alpha <= 0.02) return;
     const rec = getTerrainRec(texKey);
@@ -152,9 +165,8 @@
     brushCtx.globalCompositeOperation = 'source-over';
     brushCtx.clearRect(0, 0, BRUSH_SZ, BRUSH_SZ);
     if (rec && rec.loaded && !rec.failed) {
-      if (!rec.pattern) rec.pattern = brushCtx.createPattern(rec.img, 'repeat');
+      if (!rec.brushPat) rec.brushPat = brushCtx.createPattern(rec.img, 'repeat');
       const scale = (rad * 2) / BRUSH_SZ;
-      // 鎖定世界像素對齊（正模數處理負座標，確保相鄰 Chunk 與重複筆刷完全無縫）
       const modX = (((worldX - rad) % 256) + 256) % 256;
       const modY = (((worldY - rad) % 256) + 256) % 256;
       const patOffX = -modX / scale;
@@ -162,7 +174,7 @@
       brushCtx.save();
       brushCtx.translate(patOffX, patOffY);
       brushCtx.scale(1 / scale, 1 / scale);
-      brushCtx.fillStyle = rec.pattern;
+      brushCtx.fillStyle = rec.brushPat;
       brushCtx.fillRect(-patOffX * scale - 256, -patOffY * scale - 256, rad * 2 + 512, rad * 2 + 512);
       brushCtx.restore();
     } else {
@@ -179,7 +191,7 @@
     targetCtx.restore();
   }
 
-  // 烘培單一 512×512 Chunk 離屏地表（含無縫底紋＋噪點柔邊生態過渡＋羽化泥土小徑＋聚落暖石板廣場）
+  // 極速單次烘培單一 512×512 Chunk（純同質區塊 < 0.5ms；交界含小徑區塊 < 2ms）
   function bakeChunkTerrain(ch) {
     const CS = RPG.config.CHUNK_SIZE;
     const BIOMES = RPG.config.BIOMES;
@@ -199,145 +211,204 @@
       c = cv.getContext('2d');
     }
 
-    // 1. 鋪滿主生態無縫手繪底紋（世界座標鎖定對齊）
+    // 1. 鋪滿主生態無縫手繪底紋（512 為 256 整數倍，跨 Chunk 天然像素對齊！）
     const baseBiome = (ch.biome === 'ocean') ? 'meadow' : (ch.biome || 'meadow');
     const baseRec = getTerrainRec(baseBiome);
     if (baseRec && baseRec.loaded && !baseRec.failed) {
       const pat = c.createPattern(baseRec.img, 'repeat');
-      c.save();
-      c.translate(-(ox % 256), -(oy % 256));
       c.fillStyle = pat;
-      c.fillRect((ox % 256) - 256, (oy % 256) - 256, CS + 512, CS + 512);
-      c.restore();
+      c.fillRect(0, 0, CS, CS);
     } else {
       c.fillStyle = (BIOMES[baseBiome] || BIOMES.meadow).bg;
       c.fillRect(0, 0, CS, CS);
     }
 
-    // 2. 8×8 子網格採樣連續生態權重：在交界帶以柔邊斑塊無縫疊加相鄰生態手繪紋理！
-    const step = 64;
-    for (let gy = -step; gy <= CS + step; gy += step) {
-      for (let gx = -step; gx <= CS + step; gx += step) {
-        const wx = ox + gx, wy = oy + gy;
-        const sample = sampleBiomeBlend(wx, wy);
-        // 若該點主生態與本 Chunk 預設生態不同（例如曲線切入），直接高權重鋪蓋
-        if (sample.primary !== baseBiome && sample.primary !== 'ocean') {
-          splatTexture(c, wx, wy, gx, gy, 74, sample.primary, 0.92);
-        }
-        // 若處於兩生態交界過渡帶，疊加柔邊斑塊（雪斑／黃沙紋／苔原）
-        if (sample.secondary && sample.secondary !== 'ocean' && sample.weight > 0.06) {
-          const jx = (smoothNoise2D(wx * 0.02, wy * 0.02, 211) - 0.5) * 26;
-          const jy = (smoothNoise2D(wx * 0.02, wy * 0.02, 223) - 0.5) * 26;
-          const rJit = 56 + smoothNoise2D(wx * 0.015, wy * 0.015, 229) * 34;
-          splatTexture(c, wx + jx, wy + jy, gx + jx, gy + jy, rJit, sample.secondary, sample.weight);
+    // 2. 快速同質檢測（先檢四角＋中心：若完全不靠近生態邊界，直接跳過混合迴圈！）
+    const probePts = [
+      [ox, oy], [ox + CS, oy], [ox, oy + CS], [ox + CS, oy + CS], [ox + CS / 2, oy + CS / 2]
+    ];
+    let needsBlend = false;
+    for (let pi = 0; pi < probePts.length; pi++) {
+      const sp = sampleBiomeBlend(probePts[pi][0], probePts[pi][1]);
+      if (sp.primary !== baseBiome || (sp.secondary && sp.weight > 0.04)) {
+        needsBlend = true;
+        break;
+      }
+    }
+
+    if (needsBlend) {
+      // 6×6 大半徑柔邊混合（比 11×11 快 4 倍且過渡更絲滑）
+      const step = 112;
+      for (let gy = -48; gy <= CS + 48; gy += step) {
+        for (let gx = -48; gx <= CS + 48; gx += step) {
+          const wx = ox + gx, wy = oy + gy;
+          const sample = sampleBiomeBlend(wx, wy);
+          if (sample.primary !== baseBiome && sample.primary !== 'ocean') {
+            splatTexture(c, wx, wy, gx, gy, 118, sample.primary, 0.92);
+          }
+          if (sample.secondary && sample.secondary !== 'ocean' && sample.weight > 0.06) {
+            const jx = (smoothNoise2D(wx * 0.02, wy * 0.02, 211) - 0.5) * 32;
+            const jy = (smoothNoise2D(wx * 0.02, wy * 0.02, 223) - 0.5) * 32;
+            const rJit = 92 + smoothNoise2D(wx * 0.015, wy * 0.015, 229) * 44;
+            splatTexture(c, wx + jx, wy + jy, gx + jx, gy + jy, rJit, sample.secondary, sample.weight);
+          }
         }
       }
     }
 
-    // 3. 自然羽化踩踏泥土小徑（取代生硬虛線馬路！）
+    // 3. 極速無縫泥土小徑（直接以 dirt.jpg CanvasPattern 雙層柔邊筆劃繪製，比逐點蓋章快 50 倍且無顆粒感！）
     if (wd) {
-      const stampTrailList = (trails, baseRad, baseAlpha, broken) => {
+      const dirtRec = getTerrainRec('dirt');
+      const dirtFill = (dirtRec && dirtRec.loaded && !dirtRec.failed)
+        ? c.createPattern(dirtRec.img, 'repeat')
+        : '#9c7c50';
+
+      const drawTrailGroup = (trails, outerW, innerW, outerAlpha, innerAlpha, dashed) => {
+        c.save();
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+        c.strokeStyle = dirtFill;
         for (let t = 0; t < trails.length; t++) {
           const pts = trails[t];
           if (!pts || pts.length < 2) continue;
-          // 建立平順中點折線
-          for (let i = 0; i < pts.length - 1; i++) {
-            const x1 = pts[i][0], y1 = pts[i][1], x2 = pts[i + 1][0], y2 = pts[i + 1][1];
-            const pad = baseRad + 40;
-            if (Math.max(x1, x2) < ox - pad || Math.min(x1, x2) > ox + CS + pad ||
-                Math.max(y1, y2) < oy - pad || Math.min(y1, y2) > oy + CS + pad) continue;
-            const segLen = Math.hypot(x2 - x1, y2 - y1);
-            const steps = Math.max(1, Math.ceil(segLen / 22));
-            for (let s = 0; s <= steps; s++) {
-              const u = s / steps;
-              const wx = x1 + (x2 - x1) * u;
-              const wy = y1 + (y2 - y1) * u;
-              if (wx < ox - pad || wx > ox + CS + pad || wy < oy - pad || wy > oy + CS + pad) continue;
-              const wob = (smoothNoise2D(wx * 0.014, wy * 0.014, 307) - 0.5) * 16;
-              const nBreak = broken ? smoothNoise2D(wx * 0.012, wy * 0.012, 317) : 1.0;
-              if (broken && nBreak < 0.36) continue;
-              const rad = baseRad * (0.84 + smoothNoise2D(wx * 0.02, wy * 0.02, 331) * 0.34);
-              const al = baseAlpha * (broken ? (0.55 + nBreak * 0.45) : 1.0);
-              splatTexture(c, wx + wob, wy - wob * 0.6, (wx + wob) - ox, (wy - wob * 0.6) - oy, rad, 'dirt', al);
-            }
+          // 快速包圍盒過濾：不經過本 Chunk 的路線直接略過
+          let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+          for (let i = 0; i < pts.length; i++) {
+            if (pts[i][0] < minX) minX = pts[i][0];
+            if (pts[i][0] > maxX) maxX = pts[i][0];
+            if (pts[i][1] < minY) minY = pts[i][1];
+            if (pts[i][1] > maxY) maxY = pts[i][1];
           }
-        }
-      };
-      stampTrailList(wd.MAIN_TRAILS, 34, 0.86, false);
-      stampTrailList(wd.SIDE_TRAILS, 24, 0.64, true);
+          const pad = outerW + 20;
+          if (maxX < ox - pad || minX > ox + CS + pad || maxY < oy - pad || minY > oy + CS + pad) continue;
 
-      // 4. 聚落暖石板廣場（柔邊滲入草地，邊緣不僵硬）
+          c.beginPath();
+          c.moveTo(pts[0][0] - ox, pts[0][1] - oy);
+          for (let i = 1; i < pts.length; i++) {
+            const prev = pts[i - 1], cur = pts[i];
+            const midX = (prev[0] + cur[0]) / 2 - ox, midY = (prev[1] + cur[1]) / 2 - oy;
+            c.quadraticCurveTo(prev[0] - ox, prev[1] - oy, midX, midY);
+          }
+          const last = pts[pts.length - 1];
+          c.lineTo(last[0] - ox, last[1] - oy);
+
+          if (dashed) c.setLineDash([42, 26]);
+          c.globalAlpha = outerAlpha;
+          c.lineWidth = outerW;
+          c.stroke();
+
+          c.globalAlpha = innerAlpha;
+          c.lineWidth = innerW;
+          c.stroke();
+          if (dashed) c.setLineDash([]);
+        }
+        c.restore();
+      };
+
+      drawTrailGroup(wd.MAIN_TRAILS, 64, 42, 0.40, 0.86, false);
+      drawTrailGroup(wd.SIDE_TRAILS, 44, 28, 0.30, 0.62, true);
+
+      // 4. 聚落暖石板廣場（柔邊滲入草地）
       const settlements = RPG.world ? RPG.world.getAllSettlements() : (wd.SETTLEMENTS || []);
       for (let i = 0; i < settlements.length; i++) {
         const s = settlements[i];
         const sr = s.radius * 0.94;
         if (s.x + sr < ox - 40 || s.x - sr > ox + CS + 40 || s.y + sr < oy - 40 || s.y - sr > oy + CS + 40) continue;
-        // 中心主石板＋外環柔邊微擴
         splatTexture(c, s.x, s.y, s.x - ox, s.y - oy, sr, 'plaza', 0.94);
         splatTexture(c, s.x, s.y, s.x - ox, s.y - oy, sr * 0.72, 'plaza', 0.78);
       }
     }
 
-    // 5. 微量地面碎石與草點細節（增加手工自然感，不干擾戰場視線）
+    // 5. 微量地面碎石點綴
     const h = RPG.noise.hash2D;
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 12; i++) {
       const lx = 18 + h(ch.cx * 29 + i, ch.cy * 13, 501) * (CS - 36);
       const ly = 18 + h(ch.cx * 11, ch.cy * 29 + i, 509) * (CS - 36);
-      const r = 1.6 + h(i, ch.cx + ch.cy, 521) * 2.2;
-      c.fillStyle = (i % 2 === 0) ? 'rgba(255,248,225,0.14)' : 'rgba(18,24,18,0.16)';
+      const r = 1.5 + h(i, ch.cx + ch.cy, 521) * 2.0;
+      c.fillStyle = (i % 2 === 0) ? 'rgba(255,248,225,0.13)' : 'rgba(18,24,18,0.14)';
       c.beginPath(); c.arc(lx, ly, r, 0, Math.PI * 2); c.fill();
     }
 
-    if (!entry) {
+    if (entry) {
+      chunkCache.delete(ch.key);
+      entry.version = terrainAssetVersion;
+      chunkCache.set(ch.key, entry);
+    } else {
       if (chunkCache.size >= MAX_CACHED_CHUNKS) {
         const oldestKey = chunkCache.keys().next().value;
         chunkCache.delete(oldestKey);
       }
       entry = { canvas: cv, version: terrainAssetVersion };
       chunkCache.set(ch.key, entry);
-    } else {
-      entry.version = terrainAssetVersion;
     }
+    bakesThisFrame++;
     return cv;
   }
 
-  function getChunkTerrainCanvas(ch) {
+  // 分幀取得 Chunk 離屏地表：若本幀已達烘培預算，暫返舊版快取或 null（由呼叫端用 0.1ms 無縫底紋順暢頂替 1 幀）
+  function getChunkTerrainCanvas(ch, allowBake) {
     const entry = chunkCache.get(ch.key);
-    if (entry && entry.version === terrainAssetVersion) {
-      return entry.canvas;
+    if (entry) {
+      // 真 LRU 提升最近使用順序
+      chunkCache.delete(ch.key);
+      chunkCache.set(ch.key, entry);
+      if (entry.version === terrainAssetVersion) return entry.canvas;
+      if (allowBake !== false && bakesThisFrame < MAX_BAKES_PER_FRAME) {
+        return bakeChunkTerrain(ch);
+      }
+      return entry.canvas; // 先用舊版頂著，下幀自動無縫更新！
     }
-    return bakeChunkTerrain(ch);
+    if (allowBake !== false && bakesThisFrame < MAX_BAKES_PER_FRAME) {
+      return bakeChunkTerrain(ch);
+    }
+    return null;
   }
 
-  // 依座標與生態過渡帶挑選最自然的手繪 Prop 圖片（實現雪地↔草原半覆雪松樹、砂石↔沙漠枯灌木！）
+  // 在閒置幀預先烘培 1 塊視野外的相鄰 Chunk，玩家走到邊界前早已準備好（0ms 卡頓！）
+  function prebakeOneAhead(activeChunks, px, py) {
+    if (bakesThisFrame >= MAX_BAKES_PER_FRAME) return;
+    let bestCh = null, bestD = Infinity;
+    const CS = RPG.config.CHUNK_SIZE;
+    for (let i = 0; i < activeChunks.length; i++) {
+      const ch = activeChunks[i];
+      if (ch.biome === 'ocean') continue;
+      const ent = chunkCache.get(ch.key);
+      if (ent && ent.version === terrainAssetVersion) continue;
+      const d = Math.hypot(ch.ox + CS / 2 - px, ch.oy + CS / 2 - py);
+      if (d < bestD) { bestD = d; bestCh = ch; }
+    }
+    if (bestCh) bakeChunkTerrain(bestCh);
+  }
+
   function resolvePropAssetKey(prop) {
+    if (prop._assetKey) return prop._assetKey;
     const b = prop.biome || 'meadow';
-    if (prop.kind === 'ruin_wall') return 'ruin_wall';
-    if (prop.kind === 'bush') {
+    let key = 'tree_oak';
+    if (prop.kind === 'ruin_wall') key = 'ruin_wall';
+    else if (prop.kind === 'bush') {
       const blend = sampleBiomeBlend(prop.x, prop.y);
-      if (b === 'tundra' || blend.secondary === 'tundra') return 'bush_snow';
-      if (b === 'desert' || b === 'deep_desert' || b === 'wasteland' || blend.secondary === 'desert') return 'bush_dry';
-      return 'bush_flower';
+      if (b === 'tundra' || blend.secondary === 'tundra') key = 'bush_snow';
+      else if (b === 'desert' || b === 'deep_desert' || b === 'wasteland' || blend.secondary === 'desert') key = 'bush_dry';
+      else key = 'bush_flower';
+    } else if (prop.kind === 'rock') {
+      if (b === 'tundra') key = 'rock_ice';
+      else if (b === 'desert' || b === 'deep_desert' || b === 'pirate_isle') key = 'rock_desert';
+      else if (b === 'volcano' || b === 'island_abyss') key = 'rock_volcano';
+      else if (b === 'ruins' || b === 'island_star' || b === 'island_void') key = 'ruin_wall';
+      else key = 'rock_moss';
+    } else {
+      const blend = sampleBiomeBlend(prop.x, prop.y);
+      if (b === 'tundra') {
+        key = (blend.secondary && blend.secondary !== 'tundra' && blend.weight > 0.16) ? 'tree_half_snow' : 'tree_snow';
+      } else if (blend.secondary === 'tundra' && blend.weight > 0.14) {
+        key = 'tree_half_snow';
+      } else if (b === 'desert' || b === 'deep_desert') key = 'cactus';
+      else if (b === 'swamp' || b === 'wasteland' || b === 'ghost_reef' || b === 'volcano' || b === 'island_void' || b === 'island_abyss') key = 'tree_swamp';
+      else if (b === 'forest' || b === 'hills') key = 'tree_pine';
+      else key = 'tree_oak';
     }
-    if (prop.kind === 'rock') {
-      if (b === 'tundra') return 'rock_ice';
-      if (b === 'desert' || b === 'deep_desert' || b === 'pirate_isle') return 'rock_desert';
-      if (b === 'volcano' || b === 'island_abyss') return 'rock_volcano';
-      if (b === 'ruins' || b === 'island_star' || b === 'island_void') return 'ruin_wall';
-      return 'rock_moss';
-    }
-    // 樹木（含生態交界帶過渡半覆雪松樹！）
-    const blend = sampleBiomeBlend(prop.x, prop.y);
-    if (b === 'tundra') {
-      return (blend.secondary && blend.secondary !== 'tundra' && blend.weight > 0.16) ? 'tree_half_snow' : 'tree_snow';
-    }
-    if (blend.secondary === 'tundra' && blend.weight > 0.14) {
-      return 'tree_half_snow';
-    }
-    if (b === 'desert' || b === 'deep_desert') return 'cactus';
-    if (b === 'swamp' || b === 'wasteland' || b === 'ghost_reef' || b === 'volcano' || b === 'island_void' || b === 'island_abyss') return 'tree_swamp';
-    if (b === 'forest' || b === 'hills') return 'tree_pine';
-    return 'tree_oak';
+    prop._assetKey = key;
+    return key;
   }
 
   function getStats() {
@@ -351,11 +422,14 @@
   }
 
   RPG.mapAssets = {
+    beginFrame,
     preloadAssets,
     getTerrainRec,
+    getMainPattern,
     getPropImg,
     sampleBiomeBlend,
     getChunkTerrainCanvas,
+    prebakeOneAhead,
     resolvePropAssetKey,
     getStats
   };

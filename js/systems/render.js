@@ -186,17 +186,30 @@
       });
       ctx.clip();
 
-      // 1.1 離屏快取 Chunk 地表渲染（無縫手繪紋理 + 噪點柔邊生態過渡 + 羽化泥徑 + 聚落石板，每塊僅 1 次 drawImage）
+      // 1.1 離屏快取 Chunk 地表渲染（僅繪製視野內 Chunk + 每幀最多烘培 1 塊 + 閒置幀預先烘培相鄰區塊，徹底消滅移動卡頓！）
+      if (RPG.mapAssets && RPG.mapAssets.beginFrame) RPG.mapAssets.beginFrame();
       active.forEach(ch => {
+        if (ch.ox + CHUNK_SIZE < minX || ch.ox > maxX || ch.oy + CHUNK_SIZE < minY || ch.oy > maxY) return;
         if (RPG.mapAssets && RPG.mapAssets.getChunkTerrainCanvas) {
-          const tc = RPG.mapAssets.getChunkTerrainCanvas(ch);
-          ctx.drawImage(tc, ch.ox, ch.oy, CHUNK_SIZE + 1, CHUNK_SIZE + 1);
-        } else {
-          const bCfg = BIOMES[ch.biome] || BIOMES.meadow;
-          ctx.fillStyle = bCfg.bg;
-          ctx.fillRect(ch.ox, ch.oy, CHUNK_SIZE + 1, CHUNK_SIZE + 1);
+          const tc = RPG.mapAssets.getChunkTerrainCanvas(ch, true);
+          if (tc) {
+            ctx.drawImage(tc, ch.ox, ch.oy, CHUNK_SIZE + 1, CHUNK_SIZE + 1);
+            return;
+          }
+          const pat = RPG.mapAssets.getMainPattern(ctx, ch.biome === 'ocean' ? 'meadow' : ch.biome);
+          if (pat) {
+            ctx.fillStyle = pat;
+            ctx.fillRect(ch.ox, ch.oy, CHUNK_SIZE + 1, CHUNK_SIZE + 1);
+            return;
+          }
         }
+        const bCfg = BIOMES[ch.biome] || BIOMES.meadow;
+        ctx.fillStyle = bCfg.bg;
+        ctx.fillRect(ch.ox, ch.oy, CHUNK_SIZE + 1, CHUNK_SIZE + 1);
       });
+      if (RPG.mapAssets && RPG.mapAssets.prebakeOneAhead) {
+        RPG.mapAssets.prebakeOneAhead(active, player.x, player.y);
+      }
 
       // 1.6 內陸湖泊（三層漸變岸緣＋波光）
       wd.LAKES.forEach(lk => {
