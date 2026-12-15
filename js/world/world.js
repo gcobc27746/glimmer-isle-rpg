@@ -66,7 +66,7 @@
     if (st.chunks.has(key)) return st.chunks.get(key);
     const ox = cx * cfg.CHUNK_SIZE, oy = cy * cfg.CHUNK_SIZE;
     const biome = RPG.noise.getBiomeAt(ox + cfg.CHUNK_SIZE / 2, oy + cfg.CHUNK_SIZE / 2);
-    const props = [], chests = [], enemies = [], npcs = [];
+    const props = [], decor = [], chests = [], enemies = [], npcs = [];
     let settlement = null;
 
     // 1. 檢查是否有固定據點落在此 Chunk 內
@@ -111,6 +111,18 @@
       const kindRoll = hash2D(cx * 13 + i, cy * 7 + i, seed + 29);
       const propKind = pBiome === 'ruins' && kindRoll > 0.55 ? 'ruin_wall' : (kindRoll > 0.72 ? 'rock' : 'tree');
       props.push({ x: px, y: py, r: 18 + hash2D(i, cx + cy, seed + 23) * 9, kind: propKind, biome: pBiome });
+    }
+
+    // 3.5 非阻擋地面草叢／野花／過渡帶灌木（豐富地表與生態交界層次，完全不卡位）
+    const decorCount = 3 + Math.floor(hash2D(cx, cy, seed + 41) * 4);
+    for (let i = 0; i < decorCount; i++) {
+      const dx = ox + 30 + hash2D(cx * 23 + i, cy, seed + 43) * (cfg.CHUNK_SIZE - 60);
+      const dy = oy + 30 + hash2D(cx, cy * 23 + i, seed + 47) * (cfg.CHUNK_SIZE - 60);
+      if (getSafeSettlementAt(dx, dy, -10)) continue;
+      if (RPG.terrain && (RPG.terrain.isTerrainBlocked(dx, dy, 12) || RPG.terrain.isOnRoad(dx, dy) || RPG.terrain.isOnBridge(dx, dy))) continue;
+      const dBiome = RPG.noise.getBiomeAt(dx, dy);
+      if (dBiome === 'ocean') continue;
+      decor.push({ x: dx, y: dy, r: 13 + hash2D(i, cx * 5 + cy, seed + 51) * 7, kind: 'bush', biome: dBiome });
     }
 
     // 4. 寶箱（僅生成在陸地乾處）
@@ -162,7 +174,7 @@
       }
     }
 
-    const ch = { cx, cy, key, ox, oy, biome, settlement, props, chests, enemies, npcs };
+    const ch = { cx, cy, key, ox, oy, biome, settlement, props, decor, chests, enemies, npcs };
     st.chunks.set(key, ch);
     return ch;
   }
