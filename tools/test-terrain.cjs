@@ -39,8 +39,14 @@ for (const engine of ['chromium', 'webkit']) {
 
       const results = await page.evaluate(() => {
         const size = RPG.config.CHUNK_SIZE, half = size / 2;
-        const pixels = (ox, oy) => {
-          const ch = { key: ox + ',' + oy, cx: 0, cy: 0, ox, oy };
+        const writes = [];
+        const put = CanvasRenderingContext2D.prototype.putImageData;
+        CanvasRenderingContext2D.prototype.putImageData = function (image, ...args) {
+          writes.push(image.width);
+          return put.call(this, image, ...args);
+        };
+        const pixels = (ox, oy, prefix = '') => {
+          const ch = { key: prefix + ox + ',' + oy, cx: 0, cy: 0, ox, oy };
           return RPG.mapAssets.getChunkTerrainCanvas(ch).getContext('2d').getImageData(0, 0, size, size).data;
         };
         // Compare the same world-space strips in four separate tiles vs. a single centered tile.
@@ -64,24 +70,43 @@ for (const engine of ['chromium', 'webkit']) {
           return { cx, cy, holes, mean: error / count };
         });
 
-        // Simulate a failed overlay. Meadow on both sides of the village must still cover the beach.
-        const original = CanvasRenderingContext2D.prototype.drawImage;
-        CanvasRenderingContext2D.prototype.drawImage = function (src, ...args) {
-          if (src.width !== size || src.height !== size) original.call(this, src, ...args);
-        };
-        const grass = [];
-        for (const ox of [-size, 0]) {
-          const tile = pixels(ox, -40);
-          const i = 4 * (340 * size + (ox ? size - 25 : 25));
-          grass.push(Array.from(tile.slice(i, i + 4)));
+        // Regression for mobile Safari: the road, biome and plaza grids must never be
+        // written into a common scratch canvas. Only complete chunks may be uploaded.
+        const corners = [[-size, -size], [-size, 0], [0, -size], [0, 0]];
+        function village(order, prefix) {
+          const chunks = [];
+          for (const i of order) chunks[i] = pixels(...corners[i], prefix);
+          function color(x, y) {
+            const data = chunks[(x >= 0 ? 2 : 0) + (y >= 0 ? 1 : 0)];
+            const rgb = [0, 0, 0];
+            for (let j = y - 8; j < y + 8; j++) for (let i = x - 8; i < x + 8; i++) {
+              const k = 4 * (((j + size) % size) * size + (i + size) % size);
+              for (let channel = 0; channel < 3; channel++) rgb[channel] += data[k + channel];
+            }
+            return rgb.map(v => Math.round(v / 256));
+          }
+          return {
+            stone: [color(-60, -60), color(-60, 60), color(60, -60), color(60, 60)],
+            grass: [color(-20, 270), color(20, 270), color(52, 199)],
+            road: [color(154, 199), color(196, -30), color(-197, -21)]
+          };
         }
-        return { checks, grass };
+        const first = village([0, 1, 2, 3], 'first');
+        const reversed = village([3, 2, 1, 0], 'reversed');
+        const shuffled = village([1, 3, 0, 2], 'shuffled');
+        CanvasRenderingContext2D.prototype.putImageData = put;
+        return { checks, first, reversed, shuffled, sizes: [...new Set(writes)] };
       });
       for (const result of results.checks) {
         assert.equal(result.holes, 0);
         assert(result.mean < 1, JSON.stringify(result));
       }
-      for (const [r, g, b, a] of results.grass) assert(a === 255 && g > r && g > b);
+      assert.deepEqual(results.sizes, [640]);
+      assert.deepEqual(results.first, results.reversed);
+      assert.deepEqual(results.first, results.shuffled);
+      for (const [r, g, b] of results.first.stone) assert(r > 140 && g > 115 && b > 80);
+      for (const [r, g, b] of results.first.grass) assert(g > r && g - b > 42);
+      for (const [r, g, b] of results.first.road) assert(r - g > 14 && g - b > 24);
     } finally {
       await browser.close();
     }

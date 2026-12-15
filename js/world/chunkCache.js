@@ -172,68 +172,169 @@
   }
 
   const atlasSide = CS / 4 + 1;
-  const mask = document.createElement('canvas');
-  mask.width = mask.height = atlasSide;
-  const maskCtx = mask.getContext('2d');
-  const layer = document.createElement('canvas');
-  layer.width = layer.height = CS;
-  const layerCtx = layer.getContext('2d');
+  const makeGrid = n => ({ n, alpha: new Uint8ClampedArray(n * n) });
 
-  let pendingTiles;
-  function fillTile(ctx, key, x, y, scale) {
-    const pattern = getMainPattern(ctx, key, scale);
-    if (!pattern && pendingTiles) pendingTiles.add(key);
-    const color = key === 'dirt' ? '#9c7c50' : key === 'plaza' ? '#b3a388' : RPG.config.BIOMES[key].bg;
-    ctx.save();
-    ctx.translate(-x, -y);
-    ctx.fillStyle = pattern || color;
-    ctx.fillRect(x, y, CS, CS);
-    ctx.restore();
+  // 只讀取小張地磚一次。地形、道路、石板各自保有權重，直到整塊像素完成。
+  function tilePixels(rec, scale) {
+    rec.pixels ??= new Map();
+    if (!rec.pixels.has(scale)) {
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = Math.max(1, Math.round(rec.img.naturalWidth * scale));
+      const c = cv.getContext('2d', { willReadFrequently: true });
+      c.fillStyle = getMainPattern(c, rec.key, scale);
+      c.fillRect(0, 0, cv.width, cv.height);
+      const tile = c.getImageData(0, 0, cv.width, cv.height);
+      if (!tile.data[3]) return null;
+      rec.pixels.set(scale, tile);
+    }
+    return rec.pixels.get(scale);
   }
 
-  // 遮罩只裁切離屏的上層。最底層永遠不透明，不依賴 copy、source-in 或加色混合。
-  function overlay(c, key, x, y, scale, weights) {
-    const spacing = CS / (weights.width - 1);
-    maskCtx.putImageData(weights, 0, 0);
-    fillTile(layerCtx, key, x, y, scale);
-    layerCtx.save();
-    layerCtx.globalCompositeOperation = 'destination-in';
-    layerCtx.drawImage(mask, 0, 0, weights.width, weights.height,
-      -spacing / 2, -spacing / 2, CS + spacing, CS + spacing);
-    layerCtx.restore();
-    c.drawImage(layer, 0, 0);
+  // 先填一張地磚的範圍，再成列複製，避免底層逐像素混色。
+  function fillPixels(dst, tile, ox, oy) {
+    const w = tile.width;
+    const x = ((ox % w) + w) % w, y = ((oy % w) + w) % w;
+    const src = new Uint32Array(tile.data.buffer);
+    const out = new Uint32Array(dst.buffer);
+    if (w === 1) { out.fill(src[0]); return; }
+    for (let j = 0; j < Math.min(w, CS); j++) {
+      const start = (j + y) % w * w;
+      const row = j * CS;
+      const first = Math.min(w - x, CS);
+      out.set(src.subarray(start + x, start + x + first), row);
+      for (let i = first; i < CS; i += w) {
+        out.set(src.subarray(start, start + Math.min(w, CS - i)), row + i);
+      }
+    }
+    for (let i = w; i < CS; i += w) out.copyWithin(i * CS, 0, Math.min(w, CS - i) * CS);
+  }
+
+  // 每格以四角的權重做雙線性內插，略過空格。底層已不透明，僅需混合 RGB。
+  function mixPixels(dst, tile, grid, ox, oy) {
+    const src = tile.data, w = tile.width;
+    const src32 = new Uint32Array(src.buffer), dst32 = new Uint32Array(dst.buffer);
+    const col = ((ox % w) + w) % w, row = ((oy % w) + w) % w;
+    const { n, alpha } = grid;
+    const step = CS / (n - 1);
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+      const k = j * n + i;
+      const a = alpha[k], b = alpha[k + 1], c = alpha[k + n], d = alpha[k + n + 1];
+      if (!(a || b || c || d)) continue;
+      const x0 = i * step, x1 = x0 + step;
+      if (a + b + c + d === 1020) {
+        for (let y = j * step; y < (j + 1) * step; y++) {
+          const start = ((y + row) % w) * w;
+          let tx = (col + x0) % w;
+          for (let x = x0; x < x1; x++) {
+            dst32[y * CS + x] = src32[start + tx];
+            if (++tx === w) tx = 0;
+          }
+        }
+        continue;
+      }
+      for (let y = j * step; y < (j + 1) * step; y++) {
+        const v = (y - j * step + 0.5) / step;
+        const left = a + (c - a) * v, right = b + (d - b) * v;
+        const slope = (right - left) * 256 / (step * 255);
+        let opacity = left * 256 / 255 + slope * 0.5 + 0.5;
+        const start = ((y + row) % w) * w;
+        let tx = (col + x0) % w;
+        let out = (y * CS + x0) * 4;
+        for (let x = x0; x < x1; x++, out += 4, opacity += slope) {
+          const p = (start + tx) * 4;
+          const t = opacity | 0;
+          dst[out] += ((src[p] - dst[out]) * t + 128) >> 8;
+          dst[out + 1] += ((src[p + 1] - dst[out + 1]) * t + 128) >> 8;
+          dst[out + 2] += ((src[p + 2] - dst[out + 2]) * t + 128) >> 8;
+          if (++tx === w) tx = 0;
+        }
+      }
+    }
+  }
+
+  // file:// 等環境可能禁止讀回圖片。此時每層使用獨立且只寫一次的遮罩。
+  function paintIsolated(c, layers, ox, oy) {
+    for (const { key, scale, grid, color } of layers) {
+      const dest = grid ? document.createElement('canvas') : c.canvas;
+      if (grid) dest.width = dest.height = CS;
+      const ctx = dest.getContext('2d');
+      ctx.save();
+      ctx.translate(-ox, -oy);
+      ctx.fillStyle = getMainPattern(ctx, key, scale) || color;
+      ctx.fillRect(ox, oy, CS, CS);
+      ctx.restore();
+      if (!grid) continue;
+      const mask = document.createElement('canvas');
+      mask.width = mask.height = grid.n;
+      const weights = new ImageData(grid.n, grid.n);
+      for (let i = 0; i < grid.alpha.length; i++) weights.data[i * 4 + 3] = grid.alpha[i];
+      mask.getContext('2d').putImageData(weights, 0, 0);
+      const step = CS / (grid.n - 1);
+      ctx.globalCompositeOperation = 'destination-in';
+      ctx.drawImage(mask, -step / 2, -step / 2, CS + step, CS + step);
+      c.drawImage(dest, 0, 0);
+    }
+  }
+
+  let canReadPixels = true;
+  function paintTerrain(c, layers, ox, oy, pending) {
+    for (const layer of layers) {
+      const { key, scale } = layer;
+      const rec = getTerrainRec(key);
+      layer.color = key === 'dirt' ? '#9c7c50' : key === 'plaza' ? '#b3a388' : RPG.config.BIOMES[key].bg;
+      if (!rec?.loaded) {
+        pending?.add(key);
+        const rgb = parseInt(layer.color.slice(1), 16);
+        layer.tile = { width: 1, data: new Uint8ClampedArray([rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255]) };
+      } else if (canReadPixels) {
+        try {
+          layer.tile = tilePixels(rec, scale);
+          if (!layer.tile) canReadPixels = false;
+        } catch (e) {
+          if (e.name !== 'SecurityError') throw e;
+          canReadPixels = false;
+        }
+      }
+    }
+    if (!canReadPixels) return paintIsolated(c, layers, ox, oy);
+    const frame = c.createImageData(CS, CS);
+    const dst = new Uint8Array(frame.data.buffer);
+    for (const { tile, grid } of layers) {
+      if (grid) mixPixels(dst, tile, grid, ox, oy);
+      else fillPixels(dst, tile, ox, oy);
+    }
+    c.putImageData(frame, 0, 0);
   }
 
   // 相鄰塊共用最外圈樣點和固定圖層順序。全圖也以相同世界座標取樣。
-  function drawBiomeLayers(c, ox, oy, mapScale = 1) {
+  function drawBiomeLayers(c, ox, oy, mapScale = 1, pending) {
     const layers = new Map();
     const n = mapScale === 1 ? side : atlasSide;
     const stride = CS / (n - 1) / mapScale;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const samples = biomeWeights(ox + i * stride, oy + j * stride, mapScale !== 1);
-      const idx = (j * n + i) * 4 + 3;
+      const idx = j * n + i;
       // 一般 source-over 疊色時，將絕對權重換算為相對於下方所有圖層的透明度。
       let sum = 0;
       for (const { key, weight } of samples) {
         sum += weight;
-        if (!layers.has(key)) layers.set(key, maskCtx.createImageData(n, n));
-        layers.get(key).data[idx] = Math.round(255 * weight / sum);
+        if (!layers.has(key)) layers.set(key, makeGrid(n));
+        layers.get(key).alpha[idx] = Math.round(255 * weight / sum);
       }
     }
     const scale = mapScale === 1 ? 1 : 3.2 * mapScale;
-    const x = ox * mapScale, y = oy * mapScale;
-    let painted = false;
+    const stack = [];
     for (const key of biomeOrder) {
       if (!layers.has(key)) continue;
-      if (!painted) fillTile(c, key, x, y, scale);
-      else overlay(c, key, x, y, scale, layers.get(key));
-      painted = true;
+      stack.push({ key, scale, grid: stack.length ? layers.get(key) : null });
     }
+    if (mapScale === 1) appendPaths(stack, ox, oy);
+    paintTerrain(c, stack, Math.round(ox * mapScale), Math.round(oy * mapScale), pending);
   }
 
   // 只取樣與本塊相交的路段或廣場。路緣的磨損與草地缺口使用世界座標，
   // 在區塊交界或道路交叉處都維持同一寬度與濃度。
-  function drawPaths(c, ox, oy) {
+  function appendPaths(stack, ox, oy) {
     const wd = RPG.worldData;
     const noise = RPG.noise.valueNoise2D;
     let dirt, stone;
@@ -244,12 +345,12 @@
       const j0 = Math.max(0, Math.ceil((top - oy) / detailStep));
       const i1 = Math.min(detailSide - 1, Math.floor((right - ox) / detailStep));
       const j1 = Math.min(detailSide - 1, Math.floor((bottom - oy) / detailStep));
-      const grid = plaza ? (stone ??= maskCtx.createImageData(detailSide, detailSide))
-        : (dirt ??= maskCtx.createImageData(detailSide, detailSide));
+      const grid = plaza ? (stone ??= makeGrid(detailSide))
+        : (dirt ??= makeGrid(detailSide));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const x = ox + i * detailStep, y = oy + j * detailStep;
-        const idx = 4 * (j * detailSide + i) + 3;
-        grid.data[idx] = Math.max(grid.data[idx], opacity(x, y) * 255);
+        const idx = j * detailSide + i;
+        grid.alpha[idx] = Math.max(grid.alpha[idx], opacity(x, y) * 255);
       }
     }
     function fade(distance, inner, outer) {
@@ -285,8 +386,8 @@
         return fade(d + edge, r * 0.42, r * (town ? 0.68 : 0.74)) * (camp ? 0.86 : 0.96);
       }, !camp);
     }
-    if (dirt) overlay(c, 'dirt', ox, oy, 1, dirt);
-    if (stone) overlay(c, 'plaza', ox, oy, 0.625, stone);
+    if (dirt) stack.push({ key: 'dirt', scale: 1, grid: dirt });
+    if (stone) stack.push({ key: 'plaza', scale: 0.625, grid: stone });
   }
 
   function bakeChunkTerrain(ch) {
@@ -300,9 +401,8 @@
     const cv = entry ? entry.canvas : document.createElement('canvas');
     if (!entry) cv.width = cv.height = CS;
     const c = cv.getContext('2d', { alpha: false });
-    pendingTiles = new Set();
-    drawBiomeLayers(c, ox, oy);
-    drawPaths(c, ox, oy);
+    const pendingTiles = new Set();
+    drawBiomeLayers(c, ox, oy, 1, pendingTiles);
 
     // 5. 微量地面碎石點綴
     const h = RPG.noise.hash2D;
@@ -315,7 +415,6 @@
     }
 
     chunkCache.set(ch.key, { canvas: cv, pending: pendingTiles, dirty: false });
-    pendingTiles = null;
     bakesThisFrame++;
     return cv;
   }
