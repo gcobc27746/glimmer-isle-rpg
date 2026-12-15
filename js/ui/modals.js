@@ -9,8 +9,7 @@
     RPG.state.pinnedSkillTooltipId = null;
     const tt = RPG.$('skill-tooltip');
     if (tt) { tt.classList.remove('show', 'pinned'); }
-    RPG.InputBuffer.clear();
-    if (RPG.input && RPG.input.resetJoy) RPG.input.resetJoy();
+    RPG.input.resetControls();
     ['help-modal', 'skill-modal', 'dialog-modal', 'potion-modal', 'map-modal', 'gear-modal', 'gear-detail-modal'].forEach(id => {
       const el = RPG.$(id);
       if (el) el.classList.remove('open');
@@ -266,8 +265,9 @@
     const body = $('dialog-body'), acts = $('dialog-actions');
     acts.innerHTML = '';
     if (npc.role === 'elder') {
-      body.textContent = '野外敵人已組成五職能戰術小隊。優先擊破金色光環的增益隊長，並利用普攻第 3 段重擊與技能削空重甲坦克或精英的架勢條，創造 1.8 秒破防易傷。';
-      acts.innerHTML = '<button class="btn-primary" onclick="closeAllModals()">明白，出發</button>';
+      const chapter = RPG.story.chapters[RPG.story.chapter(player)];
+      body.textContent = '【' + chapter.title + '】' + chapter.hint + ' 遇上成群的敵人，記得先找帶金色光環的隊長。';
+      acts.innerHTML = '<button class="btn-secondary" onclick="openWorldMap()">查看路線</button><button class="btn-primary" onclick="closeAllModals()">明白，出發</button>';
     } else if (npc.role === 'smith') {
       RPG.equipment.getShopStock(false);
       if (!RPG.state.selectedShopGearId && RPG.state.shopGearStock.length > 0) {
@@ -362,6 +362,7 @@
 
   window.devUnlockAllSkills = function () {
     const p = RPG.state.player;
+    const before = RPG.story.chapter(p);
     Object.keys(RPG.data.SKILL_TREES).forEach(ek => {
       const tr = RPG.data.SKILL_TREES[ek];
       Object.keys(tr.nodes).forEach(nid => {
@@ -373,6 +374,7 @@
     });
     if (!p.equippedSkills[1]) p.equippedSkills[1] = 'flame';
     if (!p.equippedSkills[2]) p.equippedSkills[2] = 'poison';
+    RPG.story.recordProgress(p, before);
     RPG.SoundFX.play('levelup');
     RPG.vfx.showToast('已一鍵解鎖全部 6 元素核心、強化與 18 項連攜！', '#4cc38a');
     RPG.ui.updateHUD();
@@ -436,8 +438,10 @@
       RPG.vfx.showToast('剩餘 SP 不足', '#fca5a5');
       return;
     }
+    const before = RPG.story.chapter(player);
     player.sp--;
     player.nodes[nid] = cur + 1;
+    RPG.story.recordProgress(player, before);
     if (nd.role === 'core' && !player.equippedSkills.includes(info.elemKey)) {
       const emptyIdx = player.equippedSkills.indexOf(null);
       if (emptyIdx !== -1) player.equippedSkills[emptyIdx] = info.elemKey;
@@ -608,6 +612,57 @@
     closeAllModals();
   };
 
+  function showMapRegion(x, y) {
+    const rg = RPG.story.travelRegion(x, y);
+    const readout = RPG.$('map-readout');
+    if (rg.id === 'ocean') {
+      readout.textContent = '無盡海域 · 由跨海橋前往外島';
+      return;
+    }
+    const locked = RPG.story.lockAt(x, y);
+    const block = RPG.terrain.obstacleAt(x, y);
+    const surface = RPG.terrain.getSurface(x, y);
+    let status = '✓ 可通行';
+    if (locked) status = '🔒 ' + RPG.story.requirement(rg);
+    else if (block) {
+      const feature = RPG.terrain.walls[block.style] || RPG.terrain.surfaces[block.style];
+      status = feature ? feature.name + ' · 請繞行' : '水域 · 請找橋梁';
+    } else if (surface.name) {
+      const delta = Math.round((surface.speed - 1) * 100);
+      status = surface.name + ' · 移速 ' + (delta > 0 ? '+' : '') + delta + '%';
+    }
+    readout.textContent = rg.name + ' Lv.' + rg.minLv + '–' + rg.maxLv +
+      '　' + status;
+  }
+
+  function renderMapQuest() {
+    const st = RPG.state, p = st.player;
+    st.mapSelection = null;
+    const progress = RPG.story.chapter();
+    const ch = RPG.story.chapters[progress];
+    const target = RPG.bosses.getNearestUndefeatedBoss(p);
+    const goal = ch.goal || (target ? '尋找' + target.def.name : '已討伐全部首領');
+    RPG.$('map-goal').textContent = ch.title + ' · ' + goal;
+    RPG.$('map-guide').textContent = !target && progress > 1 ? '十二位首領皆已討伐。所有區域都可自由探索。' : ch.hint;
+    const focus = RPG.$('map-focus');
+    focus.hidden = !target && progress > 1;
+    focus.textContent = progress === 1 ? '技能樹' : target ? '定位首領' : '定位敵人';
+    focus.onclick = () => {
+      if (progress === 1) { window.openSkillModal(); return; }
+      const dest = target ? target.def : RPG.world.getActiveChunks(2)
+        .flatMap(c => c.enemies).filter(e => e.alive && !e.isDummy)
+        .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+      if (!dest) return;
+      st.worldMapPanX = dest.x - p.x;
+      st.worldMapPanY = dest.y - p.y;
+      st.mapSelection = { x: dest.x, y: dest.y, boss: !!target };
+      st.worldMapZoom = Math.max(st.worldMapZoom, target ? 2.4 : 4.2);
+      showMapRegion(dest.x, dest.y);
+      RPG.render.renderWorldMap();
+    };
+    showMapRegion(p.x, p.y);
+  }
+
   let mapInteractBound = false;
   function bindWorldMapInteractions() {
     if (mapInteractBound) return;
@@ -616,6 +671,21 @@
     if (!wc) return;
 
     let dragging = false, lastX = 0, lastY = 0, pinchDist = 0;
+    let tap = null;
+    wc.addEventListener('pointerdown', e => {
+      tap = e.isPrimary ? { x: e.clientX, y: e.clientY } : null;
+    });
+    wc.addEventListener('pointerup', e => {
+      if (!tap || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 6) return;
+      const rect = wc.getBoundingClientRect(), st = RPG.state;
+      const scale = 0.024 * st.worldMapZoom;
+      const x = st.player.x + st.worldMapPanX + (e.clientX - rect.left - rect.width / 2) / scale;
+      const y = st.player.y + st.worldMapPanY + (e.clientY - rect.top - rect.height / 2) / scale;
+      st.mapSelection = { x, y };
+      showMapRegion(x, y);
+      RPG.render.renderWorldMap();
+      tap = null;
+    });
 
     // 滑鼠拖曳與滾輪縮放
     wc.addEventListener('mousedown', (e) => {
@@ -686,6 +756,7 @@
     RPG.SoundFX.play('ui');
     RPG.$('map-modal').classList.add('open');
     bindWorldMapInteractions();
+    renderMapQuest();
     renderWaypointBar();
     // 預載 12 位區域 Boss 頭像，任一載入完成時若全圖仍開啟即即時補繪
     if (RPG.sprites && RPG.data && RPG.data.BOSS_DEFINITIONS) {
@@ -707,8 +778,10 @@
   };
 
   window.centerWorldMap = function () {
+    RPG.state.mapSelection = null;
     RPG.state.worldMapPanX = 0;
     RPG.state.worldMapPanY = 0;
+    showMapRegion(RPG.state.player.x, RPG.state.player.y);
     RPG.SoundFX.play('ui');
     RPG.render.renderWorldMap();
   };
@@ -723,19 +796,28 @@
     if (!bar) return;
     RPG.world.getAllSettlements();
     const list = Array.from(RPG.state.discoveredSettlements.values());
-    bar.innerHTML = list.map(s =>
-      '<button class="slot-chip" style="flex:none;padding:3px 7px;font-size:10px;" onclick="fastTravelTo(\'' + s.key + '\')">🔮 ' + s.name + '</button>'
-    ).join('');
+    bar.innerHTML = list.map(s => {
+      const lock = RPG.story.lockAt(s.x, s.y);
+      const attrs = lock ? 'disabled title="' + RPG.story.requirement(lock) + '"' : 'onclick="fastTravelTo(\'' + s.key + '\')"';
+      return '<button class="slot-chip" ' + attrs + '>' + (lock ? '🔒 ' : '🔮 ') + s.name + '</button>';
+    }).join('');
   }
 
   window.fastTravelTo = function (key) {
     const s = RPG.state.discoveredSettlements.get(key);
     if (!s) return;
     const p = RPG.state.player;
+    const arrivalY = s.y + RPG.config.CAMP_SPAWN_Y;
+    const lock = RPG.story.lockAt(s.x, arrivalY);
+    if (lock || RPG.world.isBlocked(s.x, arrivalY, p.r)) {
+      RPG.vfx.showToast(lock ? '🔒 ' + RPG.story.requirement(lock) : '傳送點有障礙物，稍後再試', '#fde68a');
+      return;
+    }
+    p.dodgeTimer = 0;
     p.x = s.x;
-    p.y = s.y + 55;
+    p.y = arrivalY;
     p.respawnX = s.x;
-    p.respawnY = s.y + 55;
+    p.respawnY = arrivalY;
     p.respawnName = s.name;
     RPG.state.camera.x = p.x - RPG.state.viewW / 2;
     RPG.state.camera.y = p.y - RPG.state.viewH / 2;

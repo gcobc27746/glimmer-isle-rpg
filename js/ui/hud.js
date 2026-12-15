@@ -3,21 +3,43 @@
 
   RPG.ui = RPG.ui || {};
 
+  RPG.ui.updateLocation = function () {
+    const st = RPG.state, player = st.player;
+    const safe = RPG.world.getSafeSettlementAt(player.x, player.y);
+    const bridge = RPG.terrain.getBridgeAt(player.x, player.y);
+    const rg = RPG.story.travelRegion(player.x, player.y);
+    const zone = safe ? safe.ico + ' ' + safe.name : bridge ? bridge.name : rg.name + ' Lv.' + rg.minLv + '–' + rg.maxLv;
+    const badge = RPG.$('hud-zone');
+    if (badge.textContent !== zone) badge.textContent = zone;
+
+    const hint = RPG.$('travel-hint');
+    const contact = st.gameTime < st.obstacleUntil ? st.lastObstacle : null;
+    const surface = RPG.terrain.getSurface(player.x, player.y);
+    const lock = contact?.id && RPG.story.required[contact.id] > RPG.story.chapter() ?
+      contact : RPG.frontier.nearest(player.x, player.y, 118);
+    let message = '';
+    if (lock) message = '🔒 ' + lock.name + ' · ' + RPG.story.requirement(lock);
+    else if (!bridge && contact?.id === 'ocean') message = '水域無法通行，請找橋梁';
+    else if (contact?.style) {
+      const obstacle = RPG.terrain.walls[contact.style] || RPG.terrain.surfaces[contact.style];
+      message = (obstacle ? obstacle.name : '岩壁') + ' · 請繞行';
+    } else if (!safe && surface.name) {
+      const delta = Math.round((surface.speed - 1) * 100);
+      message = surface.name + ' · 移速 ' + (delta > 0 ? '+' : '') + delta + '%';
+    }
+    if (hint.textContent !== message) {
+      hint.textContent = message;
+      hint.classList.toggle('locked', !!lock);
+    }
+  };
+
   RPG.ui.updateHUD = function () {
     const $ = RPG.$;
     const player = RPG.state.player;
     const POTIONS = RPG.data.POTIONS;
 
     $('hud-lv').textContent = 'Lv.' + player.level;
-    const safe = RPG.world.getSafeSettlementAt(player.x, player.y);
-    if (safe) {
-      $('hud-zone').textContent = safe.ico + ' ' + safe.name;
-    } else if (RPG.terrain && RPG.terrain.getRegionAt) {
-      const rg = RPG.terrain.getRegionAt(player.x, player.y);
-      $('hud-zone').textContent = rg.name + ' Lv.' + rg.minLv + '-' + rg.maxLv;
-    } else {
-      $('hud-zone').textContent = RPG.config.BIOMES[RPG.noise.getBiomeAt(player.x, player.y)].name;
-    }
+    RPG.ui.updateLocation();
     $('hud-hp-bar').style.width = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100)) + '%';
     $('hud-hp-txt').textContent = Math.ceil(player.hp) + ' / ' + player.maxHp + (player.shield > 0 ? ' (+' + Math.ceil(player.shield) + ')' : '');
     $('hud-exp-bar').style.width = Math.min(100, (player.exp / player.maxExp) * 100) + '%';

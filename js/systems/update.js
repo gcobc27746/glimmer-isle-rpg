@@ -5,14 +5,11 @@
   RPG.update = function (dt) {
     const st = RPG.state;
     const player = st.player;
-    const keys = st.keys;
-    const joy = st.joy;
     const camera = st.camera;
     const $ = RPG.$;
     const SoundFX = RPG.SoundFX;
     const vfx = RPG.vfx;
     const combat = RPG.combat;
-    const isBlocked = RPG.world.isBlocked;
 
     st.gameTime += dt;
     st.frameFloatCount = 0;
@@ -47,37 +44,33 @@
       if (buf) {
         if (buf.type === 'dodge' && player.cds.dodge <= 0) {
           RPG.InputBuffer.consume(); player.bufferRingTimer = 0.25; combat.executeDodge();
-        } else if (buf.type === 'skill' && player.atkCd <= 0) {
+        } else if (buf.type === 'skill' && player.atkCd <= 0 && !player.cds[player.equippedSkills[buf.slot]]) {
           RPG.InputBuffer.consume(); player.bufferRingTimer = 0.25; combat.executeSkillSlot(buf.slot);
         } else if (buf.type === 'attack' && player.atkCd <= 0) {
           RPG.InputBuffer.consume(); player.bufferRingTimer = 0.25; combat.executeMainAction();
         }
+      } else if (st.attackHeld && player.atkCd <= 0 && !combat.getNearbyInteractable()) {
+        combat.executeMainAction();
       }
     }
 
     // 閃避衝刺位移或常規移動
     player.isMoving = false;
     if (player.dodgeTimer > 0) {
-      player.isMoving = true;
+      const elapsed = Math.min(dt, player.dodgeTimer);
       player.dodgeTimer -= dt;
       if (Math.random() < 0.7) st.afterimages.push({ x: player.x, y: player.y, r: player.r, life: 0.18, maxLife: 0.18 });
-      if (!isBlocked(player.x + player.dodgeVx * dt, player.y, player.r)) player.x += player.dodgeVx * dt;
-      if (!isBlocked(player.x, player.y + player.dodgeVy * dt, player.r)) player.y += player.dodgeVy * dt;
+      player.isMoving = RPG.world.movePlayer(player.dodgeVx * elapsed, player.dodgeVy * elapsed);
     } else if (player.hitstunTimer <= 0) {
-      let mx = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
-      let my = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
-      if (joy.active) { mx = joy.dx; my = joy.dy; }
-      const mag = Math.hypot(mx, my);
-      if (mag > 0.08) {
-        player.isMoving = true;
-        const nx = mx / Math.max(1, mag), ny = my / Math.max(1, mag);
-        player.dirX = nx; player.dirY = ny;
-        const roadMult = (RPG.terrain && RPG.terrain.isOnRoad(player.x, player.y)) ? 1.12 : 1.0;
-        const spd = player.speed * (player.buffs.haste > 0 ? 1.4 : 1.0) * roadMult;
-        if (!isBlocked(player.x + nx * spd * dt, player.y, player.r)) player.x += nx * spd * dt;
-        if (!isBlocked(player.x, player.y + ny * spd * dt, player.r)) player.y += ny * spd * dt;
-        player.stepTimer -= dt;
-        if (player.stepTimer <= 0) { player.stepTimer = 0.28; SoundFX.play('step'); }
+      const strength = RPG.input.readMovement();
+      if (strength) {
+        const surface = RPG.terrain.getSurface(player.x, player.y);
+        const spd = player.speed * (player.buffs.haste > 0 ? 1.4 : 1.0) * surface.speed * strength;
+        player.isMoving = RPG.world.movePlayer(player.dirX * spd * dt, player.dirY * spd * dt);
+        if (player.isMoving) {
+          player.stepTimer -= dt * spd / player.baseSpeed;
+          if (player.stepTimer <= 0) { player.stepTimer = 0.28; SoundFX.play('step'); }
+        }
       }
     }
 
@@ -85,7 +78,8 @@
     const safe = RPG.world.getSafeSettlementAt(player.x, player.y);
     if (safe && Math.hypot(player.x - safe.x, player.y - safe.y) < 55) {
       if (player.respawnName !== safe.name) {
-        player.respawnX = safe.x; player.respawnY = safe.y + 55; player.respawnName = safe.name;
+        player.respawnX = safe.x; player.respawnY = safe.y + RPG.config.CAMP_SPAWN_Y; player.respawnName = safe.name;
+        RPG.save.saveGame();
         vfx.showToast('🔥 已將重生點設於【' + safe.name + '】', '#fde047');
       }
       if (player.hp < player.maxHp) {
@@ -228,7 +222,7 @@
     dMask.classList.toggle('show', player.cds.dodge > 0);
     if (player.cds.dodge > 0) {
       dMask.textContent = player.cds.dodge.toFixed(1);
-      dMask.style.setProperty('--cd-pct', Math.min(100, Math.round((player.cds.dodge / 0.85) * 100)) + '%');
+      dMask.style.setProperty('--cd-pct', Math.min(100, Math.round((player.cds.dodge / RPG.config.DODGE_CD) * 100)) + '%');
     }
 
     // 環身冰刃
@@ -403,7 +397,13 @@
 
     for (let i = st.projectiles.length - 1; i >= 0; i--) {
       const p = st.projectiles[i];
-      p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+      const tx = p.x + p.vx * dt, ty = p.y + p.vy * dt;
+      if (RPG.world.crossesBarrier(p.x, p.y, tx, ty, p.r)) {
+        vfx.spawnParticles(p.x, p.y, p.color, 4);
+        st.projectiles.splice(i, 1);
+        continue;
+      }
+      p.x = tx; p.y = ty; p.life -= dt;
       let hit = false;
 
       // 投射物與大地石柱碰撞（敵方彈道被石柱格擋；玩家火球／風刃可轉化或震碎石柱）
@@ -528,7 +528,7 @@
           vfx.spawnFloat(e.x, e.y - e.r - 22, '🛡️ 霸體反擊!', '#e2e8f0');
           if (Math.hypot(player.x - e.x, player.y - e.y) <= 85) {
             const ang = Math.atan2(player.y - e.y, player.x - e.x);
-            player.x += Math.cos(ang) * 36; player.y += Math.sin(ang) * 36;
+            RPG.world.movePlayer(Math.cos(ang) * 36, Math.sin(ang) * 36, false);
           }
         }
         return;
@@ -584,12 +584,14 @@
           } else if (tg.type === 'circle') {
             if (RPG.pixelfx) RPG.pixelfx.playSkillFx('boss_slam', { x: tg.x, y: tg.y });
             vfx.addTrauma(0.28);
-            if (Math.hypot(player.x - tg.x, player.y - tg.y) <= tg.r + player.r * 0.6) combat.damagePlayer(e.atk);
+            if (Math.hypot(player.x - tg.x, player.y - tg.y) <= tg.r + player.r * 0.6 &&
+                !RPG.world.crossesBarrier(tg.x, tg.y, player.x, player.y)) combat.damagePlayer(e.atk);
           } else if (tg.type === 'arc') {
             const d = Math.hypot(player.x - e.x, player.y - e.y);
             const halfSpread = tg.spread || 0.85;
             const diff = Math.abs(Math.atan2(Math.sin(Math.atan2(player.y - e.y, player.x - e.x) - tg.ang), Math.cos(Math.atan2(player.y - e.y, player.x - e.x) - tg.ang)));
-            if (d <= tg.r + player.r * 0.6 && diff <= halfSpread) combat.damagePlayer(e.atk);
+            if (d <= tg.r + player.r * 0.6 && diff <= halfSpread &&
+                !RPG.world.crossesBarrier(e.x, e.y, player.x, player.y)) combat.damagePlayer(e.atk);
           }
           e.telegraph = null;
           e.atkCd = e.isBoss ? 1.05 : 1.15;
@@ -707,8 +709,10 @@
       if (qp && qp.textContent !== q.text) qp.textContent = q.text;
     }
 
-    camera.x += (player.x - st.viewW / 2 - camera.x) * Math.min(1, dt * 8);
-    camera.y += (player.y - st.viewH / 2 - camera.y) * Math.min(1, dt * 8);
+    RPG.ui.updateLocation();
+    const follow = 1 - Math.exp(-12 * dt);
+    camera.x += (player.x - st.viewW / 2 - camera.x) * follow;
+    camera.y += (player.y - st.viewH / 2 - camera.y) * follow;
 
     // 推進 patch-gg/pixelfx 雙緩衝特效與世界循環同步
     if (RPG.pixelfx && RPG.pixelfx.update) RPG.pixelfx.update(dt);

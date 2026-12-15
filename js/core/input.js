@@ -8,8 +8,8 @@
     push(type, slot) {
       const st = RPG.state;
       if (st.isModalOpen || st.player.hitstunTimer > 0) return;
-      // 普攻約 7 幀 (115ms)，技能與閃避約 3.5 幀 (60ms)，上限絕不超過 200ms
-      const windowSec = type === 'attack' ? 0.115 : 0.060;
+      // 給連段、技能轉好與閃避留出可預輸入的時間。
+      const windowSec = type === 'attack' ? 0.15 : 0.12;
       this.action = { type, slot: slot || 0, expiresAt: st.gameTime + Math.min(0.200, windowSec) };
     },
 
@@ -31,9 +31,51 @@
   };
 
   RPG.input = {
+    // 搖桿推幅只調整步速，角色面向和技能距離始終使用單位向量。
+    readMovement() {
+      const { keys, joy, player } = RPG.state;
+      const x = joy.active ? joy.dx : Number(!!keys.ArrowRight) - Number(!!keys.ArrowLeft);
+      const y = joy.active ? joy.dy : Number(!!keys.ArrowDown) - Number(!!keys.ArrowUp);
+      const length = Math.hypot(x, y);
+      if (length <= 0.1) return 0;
+      player.dirX = x / length;
+      player.dirY = y / length;
+      return Math.min(1, (length - 0.1) / 0.8);
+    },
+
     init() {
       const st = RPG.state;
       const $ = RPG.$;
+
+      function startAttack() {
+        st.attackHeld = !RPG.combat.getNearbyInteractable();
+        window.bufferOrMainAction();
+      }
+
+      // 按下即出招，放開手指停止連擊。保留鍵盤與輔助工具合成的 click。
+      const actions = {
+        'main-act-btn': startAttack,
+        'dodge-btn': window.bufferOrDodge,
+        'skill-btn-0': () => window.bufferOrCastSkill(0),
+        'skill-btn-1': () => window.bufferOrCastSkill(1),
+        'skill-btn-2': () => window.bufferOrCastSkill(2)
+      };
+      for (const [id, act] of Object.entries(actions)) {
+        const button = $(id);
+        button.addEventListener('pointerdown', e => {
+          if (st.isModalOpen || e.button !== 0) return;
+          e.preventDefault();
+          button.setPointerCapture(e.pointerId);
+          act();
+        });
+        button.addEventListener('click', e => {
+          if (!st.isModalOpen && e.detail === 0) {
+            act();
+            st.attackHeld = false;
+          }
+        });
+      }
+      $('main-act-btn').addEventListener('lostpointercapture', () => { st.attackHeld = false; });
 
       window.addEventListener('keydown', (e) => {
         const tag = e.target && e.target.tagName;
@@ -41,11 +83,22 @@
           if (e.code === 'Escape') window.closeAllModals();
           return;
         }
-        if (e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
-          e.preventDefault();
+        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (st.isModalOpen) {
+          if (e.code === 'Escape') {
+            const dm = $('gear-detail-modal');
+            if (dm && dm.classList.contains('open')) window.closeGearDetailModal();
+            else window.closeAllModals();
+          } else if ((e.code === 'KeyM' && $('map-modal').classList.contains('open')) ||
+                     (e.code === 'KeyT' && $('skill-modal').classList.contains('open')) ||
+                     ((e.code === 'KeyB' || e.code === 'KeyI') && $('gear-modal').classList.contains('open'))) {
+            window.closeAllModals();
+          }
+          return;
         }
+        if (e.code.startsWith('Arrow')) e.preventDefault();
         st.keys[e.code] = true;
-        if (e.code === 'Space') { e.preventDefault(); window.bufferOrMainAction(); }
+        if (e.code === 'Space') { e.preventDefault(); startAttack(); }
         else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { e.preventDefault(); window.bufferOrDodge(); }
         else if (e.code === 'KeyA' || e.code === 'Digit1') { e.preventDefault(); window.bufferOrCastSkill(0); }
         else if (e.code === 'KeyS' || e.code === 'Digit2') { e.preventDefault(); window.bufferOrCastSkill(1); }
@@ -55,15 +108,12 @@
         else if (e.code === 'KeyT') window.openSkillModal();
         else if (e.code === 'KeyB' || e.code === 'KeyI') window.openGearModal();
         else if (e.code === 'KeyM') window.openWorldMap();
-        else if (e.code === 'Escape') {
-          const dm = RPG.$('gear-detail-modal');
-          if (dm && dm.classList.contains('open')) window.closeGearDetailModal();
-          else window.closeAllModals();
-        }
       });
 
-      window.addEventListener('keyup', (e) => { st.keys[e.code] = false; });
-      window.addEventListener('blur', () => { st.keys = {}; });
+      window.addEventListener('keyup', (e) => {
+        st.keys[e.code] = false;
+        if (e.code === 'Space') st.attackHeld = false;
+      });
 
       const joyArea = $('joy-area');
       const joyZone = $('joy-zone');
@@ -151,6 +201,16 @@
       });
 
       RPG.input.resetJoy = resetJoy;
+      RPG.input.resetControls = () => {
+        st.keys = {};
+        st.attackHeld = false;
+        RPG.InputBuffer.clear();
+        resetJoy();
+      };
+      window.addEventListener('blur', RPG.input.resetControls);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) RPG.input.resetControls();
+      });
     }
   };
 })(window.RPG = window.RPG || {});

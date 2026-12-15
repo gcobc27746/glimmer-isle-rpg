@@ -92,20 +92,6 @@
     c.restore();
   }
 
-  function traceCurvedPath(c, pts) {
-    if (!pts || pts.length < 2) return;
-    c.beginPath();
-    c.moveTo(toAx(pts[0][0]), toAy(pts[0][1]));
-    for (let i = 1; i < pts.length; i++) {
-      const prev = pts[i - 1], cur = pts[i];
-      const midX = toAx((prev[0] + cur[0]) * 0.5);
-      const midY = toAy((prev[1] + cur[1]) * 0.5);
-      c.quadraticCurveTo(toAx(prev[0]), toAy(prev[1]), midX, midY);
-    }
-    const last = pts[pts.length - 1];
-    c.lineTo(toAx(last[0]), toAy(last[1]));
-  }
-
   function drawOceanAndCoast(c, wd) {
     // 1. 與 #worldMapCanvas 完全無縫一致的深海基底（完全消除外框色差）
     c.fillStyle = '#041625';
@@ -242,7 +228,7 @@
       c.lineCap = 'round';
       c.lineJoin = 'round';
       for (let t = 0; t < trails.length; t++) {
-        traceCurvedPath(c, trails[t]);
+        RPG.mapAssets.traceTrail(c, trails[t], BOUNDS.minX, BOUNDS.minY, SCALE);
         if (dashed) c.setLineDash([6, 5]);
         // 柔和深色外廓，讓道路在任何地貌上都清晰可辨
         c.strokeStyle = 'rgba(42, 30, 18, ' + (outerAlpha * 0.55) + ')';
@@ -322,7 +308,7 @@
         const wx = gx + (h(ix, iy, 809) - 0.5) * step * 0.85;
         const wy = gy + (h(ix, iy, 821) - 0.5) * step * 0.85;
         if (!ter.isOnLand(wx, wy)) continue;
-        if (ter.isWaterRaw(wx, wy) || ter.isInMountain(wx, wy, 40) || ter.isOnRoad(wx, wy)) continue;
+        if (ter.isWaterRaw(wx, wy) || ter.getWallAt(wx, wy, 40) || ter.getPatchAt(wx, wy) || ter.isOnRoad(wx, wy)) continue;
 
         let nearSettle = false;
         for (let si = 0; si < settlements.length; si++) {
@@ -388,7 +374,7 @@
     for (let i = 0; i < wd.RIVERS.length; i++) {
       const rv = wd.RIVERS[i];
       const hw = rv.halfW * SCALE;
-      traceCurvedPath(c, rv.pts);
+      RPG.mapAssets.traceTrail(c, rv.pts, BOUNDS.minX, BOUNDS.minY, SCALE);
       c.strokeStyle = 'rgba(176, 152, 114, 0.85)';
       c.lineWidth = (hw + 2.2) * 2;
       c.stroke();
@@ -509,6 +495,20 @@
     drawTrailsAndPlazas(c, wd);
     drawMicroFlora(c, wd);
     drawWatersMountainsBridges(c, wd);
+    c.save();
+    for (const p of wd.GROUND_PATCHES) {
+      c.fillStyle = RPG.terrain.surfaces[p.style].color;
+      c.strokeStyle = '#392c23'; c.lineWidth = 1.2;
+      c.beginPath(); c.ellipse(toAx(p.x), toAy(p.y), p.rx * SCALE, p.ry * SCALE, 0, 0, Math.PI * 2);
+      c.fill(); c.stroke();
+    }
+    c.lineCap = 'round';
+    for (const w of wd.WALLS) {
+      c.beginPath(); c.moveTo(toAx(w.x1), toAy(w.y1)); c.lineTo(toAx(w.x2), toAy(w.y2));
+      c.strokeStyle = '#232535'; c.lineWidth = w.halfW * 2 * SCALE + 2; c.stroke();
+      c.strokeStyle = RPG.terrain.walls[w.style].color; c.lineWidth = w.halfW * 2 * SCALE; c.stroke();
+    }
+    c.restore();
 
     bakedVersion = RPG.mapAssets.getAssetVersion ? RPG.mapAssets.getAssetVersion() : 0;
     lastBakeTime = performance.now ? performance.now() : Date.now();

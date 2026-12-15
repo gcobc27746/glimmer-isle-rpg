@@ -18,6 +18,7 @@
           weaponLv: p.weaponLv, armorLv: p.armorLv,
           equipment: p.equipment, inventory: p.inventory,
           defeatedBosses: p.defeatedBosses || [],
+          initiated: !!p.initiated,
           totalKills: p.totalKills || 0,
           openedChests: p.openedChests, nodes: p.nodes,
           equippedSkills: p.equippedSkills, potions: p.potions, equippedPotions: p.equippedPotions
@@ -64,9 +65,12 @@
           };
         }
         if (!Array.isArray(dp.inventory)) st.player.inventory = [];
-        if (!Array.isArray(dp.defeatedBosses)) st.player.defeatedBosses = [];
+        const cleared = new Set(Array.isArray(dp.defeatedBosses) ? dp.defeatedBosses : []);
+        st.player.defeatedBosses = RPG.data.BOSS_DEFINITIONS.filter(b => cleared.has(b.id)).map(b => b.id);
         if (typeof dp.totalKills !== 'number') st.player.totalKills = 0;
         if (RPG.equipment) RPG.equipment.recalcPlayerStats(st.player);
+        RPG.story.recordProgress(st.player);
+        RPG.world.restorePosition();
       }
     } catch (e) {}
   }

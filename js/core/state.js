@@ -19,8 +19,8 @@
 
   RPG.createDefaultPlayer = function () {
     return {
-      x: 0, y: 65, r: 17, speed: 230, baseSpeed: 230, dirX: 1, dirY: 0, isMoving: false, castAnimTimer: 0,
-      respawnX: 0, respawnY: 65, respawnName: '微光村',
+      x: 0, y: RPG.config.CAMP_SPAWN_Y, r: 17, speed: 230, baseSpeed: 230, dirX: 1, dirY: 0, isMoving: false, castAnimTimer: 0,
+      respawnX: 0, respawnY: RPG.config.CAMP_SPAWN_Y, respawnName: '微光村',
       level: 1, exp: 0, maxExp: 55,
       hp: 100, maxHp: 100, baseMaxHp: 100, shield: 0, shieldTimer: 0,
       atk: 18, baseAtk: 18, def: 2, baseDef: 2, gold: 40, sp: 2, critChance: 0.18, baseCrit: 0.18,
@@ -28,6 +28,7 @@
       equipment: { weapon: null, armor: null, accessory: null },
       inventory: [],
       defeatedBosses: [],
+      initiated: false,
       totalKills: 0,
       affixCds: { ember_burst: 0, shatter_cd: 0, cryo_aegis: 0, storm_caller: 0, breaker_surge: 0 },
       openedChests: [],
@@ -66,6 +67,9 @@
     worldMapZoom: 1.4,
     worldMapPanX: 0,
     worldMapPanY: 0,
+    mapSelection: null,
+    lastObstacle: null,
+    obstacleUntil: 0,
     unseenGearCount: 0,
     gearFilter: 'all',
     selectedGearRef: null, // { source: 'equipped'|'inventory', slot?: string, id?: string }
@@ -82,6 +86,7 @@
     player: RPG.createDefaultPlayer(),
     camera: { x: -180, y: -320, trauma: 0 },
     keys: {},
+    attackHeld: false,
     joy: { active: false, id: null, dx: 0, dy: 0 },
 
     chunks: new Map(),

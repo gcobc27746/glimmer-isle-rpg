@@ -3,6 +3,9 @@
 
   RPG.config = {
     CHUNK_SIZE: 640,
+    DODGE_CD: 1.15,
+    CAMP_SPAWN_Y: 100, // 營火以南，避開商人的互動範圍
+    INTERACT_RANGE: 72,
     MACRO_SIZE: 5,
     MIN_SETTLEMENT_DIST: 2500,
     SAVE_KEY: 'glimmer_isle_rpg_v9',

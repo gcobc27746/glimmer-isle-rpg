@@ -6,14 +6,14 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <meta name="app-version" content="v1.7.0" />
-  <title>微光島冒險 (Glimmer Isle RPG) v1.7.0</title>
+  <meta name="app-version" content="v1.8.0" />
+  <title>微光島冒險 (Glimmer Isle RPG) v1.8.0</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" />
-  <link rel="stylesheet" href="css/base.css?v=1.7.0" />
-  <link rel="stylesheet" href="css/hud.css?v=1.7.0" />
-  <link rel="stylesheet" href="css/modals.css?v=1.7.0" />
+  <link rel="stylesheet" href="css/base.css?v=1.8.0" />
+  <link rel="stylesheet" href="css/hud.css?v=1.8.0" />
+  <link rel="stylesheet" href="css/modals.css?v=1.8.0" />
 </head>
 <body>
   <canvas id="gameCanvas"></canvas>
@@ -52,7 +52,8 @@
           </span>
         </div>
       </div>
-      <div id="quest-pill" class="glass">探索微光島：削韌破防並擊敗精英小隊</div>
+      <button id="quest-pill" class="glass" onclick="openWorldMap()" title="查看主線與區域限制 (M)">探索微光島</button>
+      <div id="travel-hint" class="glass" role="status"></div>
     </div>
 
     <div id="hud-right">
@@ -106,19 +107,19 @@
   <div id="hud-bottom">
     <div id="action-cluster">
       <div class="skill-row">
-        <button id="skill-btn-0" class="act-btn btn-skill" onclick="bufferOrCastSkill(0)" title="技能 1 (A)">
+        <button id="skill-btn-0" class="act-btn btn-skill" title="技能 1 (A)">
           <span class="btn-key">A</span><span class="combo-tag">連攜</span>
           <span id="skill-ico-0" class="ico"></span><span id="skill-lbl-0" class="lbl">旋風斬</span>
           <span class="skill-elem-bar"></span>
           <div id="skill-cd-0" class="cd-mask"></div>
         </button>
-        <button id="skill-btn-1" class="act-btn btn-skill empty" onclick="bufferOrCastSkill(1)" title="技能 2 (S)">
+        <button id="skill-btn-1" class="act-btn btn-skill empty" title="技能 2 (S)">
           <span class="btn-key">S</span><span class="combo-tag">連攜</span>
           <span id="skill-ico-1" class="ico">＋</span><span id="skill-lbl-1" class="lbl">技能2</span>
           <span class="skill-elem-bar"></span>
           <div id="skill-cd-1" class="cd-mask"></div>
         </button>
-        <button id="skill-btn-2" class="act-btn btn-skill empty" onclick="bufferOrCastSkill(2)" title="技能 3 (D)">
+        <button id="skill-btn-2" class="act-btn btn-skill empty" title="技能 3 (D)">
           <span class="btn-key">D</span><span class="combo-tag">連攜</span>
           <span id="skill-ico-2" class="ico">＋</span><span id="skill-lbl-2" class="lbl">技能3</span>
           <span class="skill-elem-bar"></span>
@@ -126,13 +127,13 @@
         </button>
       </div>
       <div class="main-row">
-        <button id="dodge-btn" class="act-btn btn-dodge" onclick="bufferOrDodge()" title="閃避衝刺 (Shift)">
+        <button id="dodge-btn" class="act-btn btn-dodge" title="閃避衝刺 (Shift)">
           <span class="btn-key">⇧</span>
           <span class="ico"><svg class="ui-ico ui-ico-lg" viewBox="0 0 24 24"><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/></svg></span>
           <span class="lbl">閃避</span>
           <div id="dodge-cd" class="cd-mask"></div>
         </button>
-        <button id="main-act-btn" class="act-btn btn-main-atk" onclick="bufferOrMainAction()" title="連擊普攻與互動 (Space)">
+        <button id="main-act-btn" class="act-btn btn-main-atk" title="按住連擊，輕按互動 (Space)">
           <span class="btn-key">␣</span><span class="combo-tag">連攜</span>
           <span id="main-act-ico" class="ico"><svg class="ui-ico ui-ico-lg" viewBox="0 0 24 24"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/></svg></span>
           <span id="main-act-lbl" class="lbl">攻擊</span>
@@ -157,7 +158,7 @@
   <div id="help-modal" class="modal" onclick="if(event.target===this) closeAllModals()">
     <div class="modal-card">
       <div class="modal-head">
-        <div id="help-modal-title" class="modal-title" onclick="onHelpTitleTap()" style="cursor:pointer;" title="連點 5 次可切換測試點數面板">冒險指南與設定 <span class="title-meta">v1.7.0</span></div>
+        <div id="help-modal-title" class="modal-title" onclick="onHelpTitleTap()" style="cursor:pointer;" title="連點 5 次可切換測試點數面板">冒險指南與設定 <span class="title-meta">v1.8.0</span></div>
         <button class="close-btn" onclick="closeAllModals()" aria-label="關閉">
           <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
@@ -173,6 +174,9 @@
         </label>
       </div>
       <div class="guide-block">
+        <div><b>旅途與封印</b>　輕點任務或按 M 查看主線。紫色光幕會隨劇情解除，在全圖點選地區可查看條件。三位秘境首領可自由挑戰。</div>
+        <div><b>地形</b>　走小徑和橋梁可加速 12%。泥沼減速 28%，流沙減速 35%。冰封湖可步行，其他水域、熔岩、裂隙與牆面須繞行。</div>
+        <div><b>移動與連擊</b>　輕推搖桿慢走，推滿快走。按住攻擊鍵或空白鍵可連擊，靠近人物或寶箱時輕按互動。</div>
         <div><b>前搖預警與閃避</b>：敵人出招前會出現紅色範圍或聚能線，抓準時機按 <span class="keycap">Shift</span> 閃避可獲得 0.22 秒無敵幀。</div>
         <div><b>架勢條與破防</b>：普攻第 3 段重擊與技能可削減坦克、精英與首領的金色架勢條；歸零觸發 1.8 秒破防硬直（+40% 易傷）。</div>
         <div><b>裝備與木樁測試</b>：精良以上裝備附帶元素連攜詞條，可在村莊營火旁的傷害測試木樁即時檢視單擊傷害與近 5 秒 DPS。</div>
@@ -277,19 +281,25 @@
   <div id="map-modal" class="modal" onclick="if(event.target===this) closeAllModals()">
     <div class="modal-card map-modal-card">
       <div class="modal-head">
-        <div class="modal-title">微光島全圖 <span class="title-meta">拖曳移動・滾輪或雙指縮放</span></div>
+        <div class="modal-title">微光島全圖 <span class="title-meta">點選查詢・拖曳或縮放</span></div>
         <button class="close-btn" onclick="closeAllModals()" aria-label="關閉">
           <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
       <canvas id="worldMapCanvas"></canvas>
-      <div id="waypoint-bar" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+      <div id="map-readout" role="status"></div>
+      <div class="map-chapter">
+        <div><strong id="map-goal"></strong><button id="map-focus" class="slot-chip"></button></div>
+        <div id="map-guide"></div>
+      </div>
+      <div id="waypoint-bar"></div>
       <div class="map-footer">
         <div class="map-legend">
           <span class="legend-item"><span class="legend-dot" style="background:#fde047;"></span>目前位置</span>
           <span class="legend-item"><span class="legend-dot" style="background:#34d399;"></span>據點傳送</span>
           <span class="legend-item"><span class="legend-dot" style="background:#c084fc;"></span>寶箱</span>
           <span class="legend-item"><span class="legend-dot" style="background:#ef4444;"></span>首領</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#d8b4fe;"></span>封印</span>
         </div>
         <div style="display:flex;gap:4px;">
           <button class="close-btn" onclick="centerWorldMap()" title="回到我的位置" aria-label="回到我的位置">
@@ -351,35 +361,38 @@
   </div>
 
   <!-- 模組化腳本（經典 script 載入順序，支援雙擊 index.html 直接離線執行） -->
-  <script src="js/config.js?v=1.7.0"></script>
-  <script src="js/data/potions.js?v=1.7.0"></script>
-  <script src="js/data/skills.js?v=1.7.0"></script>
-  <script src="js/data/enemies.js?v=1.7.0"></script>
-  <script src="js/data/bosses.js?v=1.7.0"></script>
-  <script src="js/data/equipment.js?v=1.7.0"></script>
-  <script src="js/core/state.js?v=1.7.0"></script>
-  <script src="js/core/noise.js?v=1.7.0"></script>
-  <script src="js/core/audio.js?v=1.7.0"></script>
-  <script src="js/core/input.js?v=1.7.0"></script>
-  <script src="js/core/save.js?v=1.7.0"></script>
-  <script src="js/world/worldMapData.js?v=1.7.0"></script>
-  <script src="js/world/terrain.js?v=1.7.0"></script>
-  <script src="js/world/world.js?v=1.7.0"></script>
-  <script src="js/world/chunkCache.js?v=1.7.0"></script>
-  <script src="js/world/worldMapAtlas.js?v=1.7.0"></script>
-  <script src="js/systems/vfx.js?v=1.7.0"></script>
-  <script src="js/vendor/pixelfx-bundle.js?v=1.7.0"></script>
-  <script src="js/systems/pixelfx-topdown.js?v=1.7.0"></script>
-  <script src="js/systems/pixelfx.js?v=1.7.0"></script>
-  <script src="js/systems/equipment.js?v=1.7.0"></script>
-  <script src="js/systems/reactions.js?v=1.7.0"></script>
-  <script src="js/systems/combat.js?v=1.7.0"></script>
-  <script src="js/systems/update.js?v=1.7.0"></script>
-  <script src="js/systems/sprites.js?v=1.7.0"></script>
-  <script src="js/systems/render.js?v=1.7.0"></script>
-  <script src="js/ui/hud.js?v=1.7.0"></script>
-  <script src="js/ui/gearModal.js?v=1.7.0"></script>
-  <script src="js/ui/modals.js?v=1.7.0"></script>
-  <script src="js/main.js?v=1.7.0"></script>
+  <script src="js/config.js?v=1.8.0"></script>
+  <script src="js/data/potions.js?v=1.8.0"></script>
+  <script src="js/data/skills.js?v=1.8.0"></script>
+  <script src="js/data/enemies.js?v=1.8.0"></script>
+  <script src="js/data/bosses.js?v=1.8.0"></script>
+  <script src="js/data/equipment.js?v=1.8.0"></script>
+  <script src="js/core/state.js?v=1.8.0"></script>
+  <script src="js/core/noise.js?v=1.8.0"></script>
+  <script src="js/core/audio.js?v=1.8.0"></script>
+  <script src="js/core/input.js?v=1.8.0"></script>
+  <script src="js/core/save.js?v=1.8.0"></script>
+  <script src="js/world/worldMapData.js?v=1.8.0"></script>
+  <script src="js/world/terrain.js?v=1.8.0"></script>
+  <script src="js/world/story.js?v=1.8.0"></script>
+  <script src="js/world/world.js?v=1.8.0"></script>
+  <script src="js/world/chunkCache.js?v=1.8.0"></script>
+  <script src="js/world/worldMapAtlas.js?v=1.8.0"></script>
+  <script src="js/world/frontier.js?v=1.8.0"></script>
+  <script src="js/world/landmarks.js?v=1.8.0"></script>
+  <script src="js/systems/vfx.js?v=1.8.0"></script>
+  <script src="js/vendor/pixelfx-bundle.js?v=1.8.0"></script>
+  <script src="js/systems/pixelfx-topdown.js?v=1.8.0"></script>
+  <script src="js/systems/pixelfx.js?v=1.8.0"></script>
+  <script src="js/systems/equipment.js?v=1.8.0"></script>
+  <script src="js/systems/reactions.js?v=1.8.0"></script>
+  <script src="js/systems/combat.js?v=1.8.0"></script>
+  <script src="js/systems/update.js?v=1.8.0"></script>
+  <script src="js/systems/sprites.js?v=1.8.0"></script>
+  <script src="js/systems/render.js?v=1.8.0"></script>
+  <script src="js/ui/hud.js?v=1.8.0"></script>
+  <script src="js/ui/gearModal.js?v=1.8.0"></script>
+  <script src="js/ui/modals.js?v=1.8.0"></script>
+  <script src="js/main.js?v=1.8.0"></script>
 </body>
 </html>

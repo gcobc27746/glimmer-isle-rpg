@@ -472,8 +472,9 @@
 
 /* 世界全圖 */
 #worldMapCanvas {
+  flex: none;
   width: 100%;
-  height: 344px;
+  height: clamp(208px, 44vh, 344px);
   border-radius: var(--radius-lg);
   border: 1px solid var(--border-strong);
   background: #041625;
@@ -488,7 +489,41 @@
 
 .map-modal-card {
   max-width: 720px;
+  gap: 8px;
 }
+
+#map-readout {
+  color: #e0d1ff;
+  font-size: 12px;
+  min-height: 18px;
+}
+
+.map-chapter {
+  background: var(--bg-raised);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.map-chapter > div:first-child, #waypoint-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-chapter strong { color: #f7d59e; flex: 1; }
+#map-guide { margin-top: 4px; }
+#waypoint-bar { flex-wrap: wrap; }
+.map-modal-card .slot-chip {
+  flex: none;
+  padding: 5px 9px;
+  font-size: 11px;
+  min-height: 30px;
+}
+.map-modal-card .slot-chip:disabled { opacity: 0.58; cursor: default; }
+.map-modal-card .slot-chip[hidden] { display: none; }
 
 .map-footer {
   display: flex;
@@ -503,7 +538,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 5px 10px;
 }
 
 .legend-item {

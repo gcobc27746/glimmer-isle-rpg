@@ -24,6 +24,7 @@
 
   function damageEnemy(e, rawDmg, color, opts) {
     if (!e || !e.alive) return;
+    if (RPG.story.lockAt(e.x, e.y)) return;
     const st = RPG.state;
     const player = st.player;
     const vfx = RPG.vfx;
@@ -137,7 +138,8 @@
       RPG.equipment.onHitEnemyAffixes(e, o, isCrit);
     }
 
-    if (!e.isDummy && e.hp <= 0) {
+    if (!e.isDummy && e.alive && e.hp <= 0) {
+      const before = RPG.story.chapter(player);
       // ☠️ 凝毒冰晶或瘟疫散播死亡時向周圍傳染中毒
       if (e.toxicIce || ((e.poisonTimer || 0) > 0 && player.nodes.p_a3 > 0)) {
         if (RPG.pixelfx) RPG.pixelfx.playSkillFx('plague_burst', { x: e.x, y: e.y });
@@ -175,6 +177,7 @@
       if (RPG.pixelfx && (e.isBoss || e.isElite)) RPG.pixelfx.playSkillFx('chest_open', { x: e.x, y: e.y });
       vfx.spawnFloat(e.x, e.y - 24, '+' + e.gold + 'G', '#fbbf24');
       gainExp(e.exp);
+      RPG.story.recordProgress(player, before);
       RPG.ui.updateHUD();
       RPG.save.saveGame();
     }
@@ -207,8 +210,8 @@
     RPG.SoundFX.play('hurt');
     if (player.hp <= 0) {
       player.hp = player.maxHp;
-      player.x = player.respawnX; player.y = player.respawnY;
-      RPG.InputBuffer.clear();
+      RPG.world.restorePosition(true);
+      RPG.input.resetControls();
       vfx.showToast('💫 體力耗盡，已返回【' + player.respawnName + '】營火休養', '#fca5a5');
     }
     RPG.ui.updateHUD();
@@ -237,16 +240,16 @@
   function getNearbyInteractable() {
     const player = RPG.state.player;
     const active = RPG.world.getActiveChunks(1);
-    let best = null, bestD = 72;
+    let best = null, bestD = RPG.config.INTERACT_RANGE;
     active.forEach(ch => {
       ch.npcs.forEach(n => {
         const d = Math.hypot(n.x - player.x, n.y - player.y);
-        if (d < bestD) { bestD = d; best = { type: 'npc', obj: n }; }
+        if (d < bestD && !RPG.world.crossesBarrier(player.x, player.y, n.x, n.y)) { bestD = d; best = { type: 'npc', obj: n }; }
       });
       ch.chests.forEach(c => {
         if (c.opened) return;
         const d = Math.hypot(c.x - player.x, c.y - player.y);
-        if (d < bestD) { bestD = d; best = { type: 'chest', obj: c }; }
+        if (d < bestD && !RPG.world.crossesBarrier(player.x, player.y, c.x, c.y)) { bestD = d; best = { type: 'chest', obj: c }; }
       });
     });
     return best;
@@ -255,7 +258,8 @@
   function executeDodge() {
     const player = RPG.state.player;
     if (player.cds.dodge > 0 || player.hitstunTimer > 0) return;
-    player.cds.dodge = 1.15;
+    RPG.input.readMovement();
+    player.cds.dodge = RPG.config.DODGE_CD;
     player.dodgeTimer = 0.20;
     player.invulnTimer = Math.max(player.invulnTimer, 0.24);
     const len = Math.hypot(player.dirX, player.dirY) || 1;
@@ -290,6 +294,7 @@
       }
     }
     if (player.atkCd > 0 || player.hitstunTimer > 0) return;
+    RPG.input.readMovement();
 
     // 三段連擊循環（第 3 段為重擊斬，高額削韌 35）
     player.comboStep = (player.comboStep % 3) + 1;
@@ -322,7 +327,7 @@
     RPG.world.getActiveChunks(1).forEach(ch => ch.enemies.forEach(e => {
       if (!e.alive) return;
       const dx = e.x - player.x, dy = e.y - player.y, d = Math.hypot(dx, dy);
-      if (d <= reach + e.r) {
+      if (d <= reach + e.r && !RPG.world.crossesBarrier(player.x, player.y, e.x, e.y)) {
         const nx = d > 0 ? dx / d : 0, ny = d > 0 ? dy / d : 0;
         damageEnemy(e, player.atk * dmgMult, isHeavy3 ? '#fb923c' : '#fef08a', {
           isBasicAttack: true,
@@ -343,36 +348,49 @@
     const player = st.player;
     const vfx = RPG.vfx;
     const SoundFX = RPG.SoundFX;
-    const isBlocked = RPG.world.isBlocked;
+    RPG.input.readMovement();
 
     const sk = player.equippedSkills[idx];
     if (!sk || player.cds[sk] > 0 || player.hitstunTimer > 0) return;
+    const n = player.nodes;
+    // 石柱需要完整落腳空間，無法放置時保留冷卻。
+    let pillars;
+    if (sk === 'earth') {
+      const r = n.e_b3 > 0 ? 23 : n.e_a3 > 0 ? 28 : 24;
+      const center = RPG.world.aimPoint(92);
+      pillars = (n.e_b3 > 0 ? [-46, 46] : [0]).map(offset => ({
+        x: center.x - player.dirY * offset, y: center.y + player.dirX * offset, r
+      }));
+      if (pillars.some(pl => Math.hypot(pl.x - player.x, pl.y - player.y) < player.r + r ||
+          RPG.world.isBlocked(pl.x, pl.y, r) || RPG.world.crossesBarrier(player.x, player.y, pl.x, pl.y))) {
+        vfx.showToast('前方沒有足夠空間升起石柱', '#fde68a');
+        return;
+      }
+    }
     const meta = RPG.skills.getSkillMeta(sk);
     player.cds[sk] = meta.cd;
     player.castAnimTimer = 0.26;
     if (RPG.equipment && RPG.equipment.hasAffix('volt_overdrive')) {
       player.buffs.voltOverdrive = 4.0;
     }
-    const n = player.nodes;
     const enemies = [];
     RPG.world.getActiveChunks(2).forEach(ch => ch.enemies.forEach(e => { if (e.alive) enemies.push(e); }));
 
     if (sk === 'whirlwind') {
       player.spinTimer = 0.34; player.invulnTimer = Math.max(player.invulnTimer, 0.35);
       vfx.applySquashStretch(player, 1.30);
-      const nx = player.x + player.dirX * 45, ny = player.y + player.dirY * 45;
-      if (!isBlocked(nx, ny, player.r)) { player.x = nx; player.y = ny; }
+      RPG.world.movePlayer(player.dirX * 45, player.dirY * 45, false);
       SoundFX.play('heavy_sword'); vfx.addTrauma(0.28);
       if (RPG.pixelfx) RPG.pixelfx.playSkillFx('whirlwind', { x: player.x, y: player.y, r: 100, follow: player });
       if (RPG.reactions) RPG.reactions.interactWithConstructs(player.x, player.y, 100, 'physical', 'slash');
       enemies.forEach(e => {
         const dx = e.x - player.x, dy = e.y - player.y, d = Math.hypot(dx, dy);
-        if (d <= 100 + e.r) damageEnemy(e, player.atk * 1.85, '#38bdf8', { isHeavy: true, element: 'physical', actionTag: 'slash', poiseDmg: 48, kbX: (dx / (d || 1)) * 230, kbY: (dy / (d || 1)) * 230 });
+        if (d <= 100 + e.r && !RPG.world.crossesBarrier(player.x, player.y, e.x, e.y)) damageEnemy(e, player.atk * 1.85, '#38bdf8', { isHeavy: true, element: 'physical', actionTag: 'slash', poiseDmg: 48, kbX: (dx / (d || 1)) * 230, kbY: (dy / (d || 1)) * 230 });
       });
     } else if (sk === 'flame') {
       SoundFX.play('fire');
       if (n.f_a3 > 0) {
-        const mx = player.x + player.dirX * 130, my = player.y + player.dirY * 130;
+        const { x: mx, y: my } = RPG.world.aimPoint(130);
         st.hazards.push({ type: 'meteor', x: mx, y: my, r: 108, life: 0.55, maxLife: 0.55, dmg: player.atk * 2.6, poiseDmg: 70 });
         if (RPG.pixelfx) RPG.pixelfx.playSkillFx('meteor_cast', { x: mx, y: my });
         vfx.spawnFloat(player.x, player.y - 30, '☄️ 隕石天降!', '#fb923c');
@@ -428,7 +446,7 @@
       SoundFX.play('thunder');
       if (n.l_b2 > 0) player.buffs.haste = Math.max(player.buffs.haste, 3 + n.l_b2);
       if (n.l_a3 > 0) {
-        const sx = player.x + player.dirX * 110, sy = player.y + player.dirY * 110;
+        const { x: sx, y: sy } = RPG.world.aimPoint(110);
         st.hazards.push({ type: 'storm', x: sx, y: sy, r: 120, life: 4.5, maxLife: 4.5, tick: 0.45, dmg: player.atk * 1.1, poiseDmg: 25, plasma: false });
         if (RPG.reactions) RPG.reactions.interactWithConstructs(sx, sy, 125, 'lightning', 'aoe');
         enemies.forEach(e => {
@@ -441,17 +459,15 @@
         vfx.spawnFloat(player.x, player.y - 30, '🌩️ 雷雲風暴!', '#fde047');
       } else if (n.l_b3 > 0) {
         const sx = player.x, sy = player.y;
-        let ex = sx, ey = sy;
-        for (let s = 1; s <= 10; s++) {
-          const tx = sx + player.dirX * s * 18, ty = sy + player.dirY * s * 18;
-          if (!isBlocked(tx, ty, player.r)) { ex = tx; ey = ty; } else break;
-        }
-        player.x = ex; player.y = ey; vfx.applySquashStretch(player, 0.72); vfx.addTrauma(0.38);
+        RPG.world.movePlayer(player.dirX * 180, player.dirY * 180, false);
+        const ex = player.x, ey = player.y;
+        vfx.applySquashStretch(player, 0.72); vfx.addTrauma(0.38);
         st.bolts.push({ x1: sx, y1: sy, x2: ex, y2: ey, life: 0.34, maxLife: 0.34, color: '#fde047', kind: 'dash' });
         if (RPG.pixelfx) RPG.pixelfx.playSkillFx('thunder_dash', { x1: sx, y1: sy, x: ex, y: ey });
         if (RPG.reactions) RPG.reactions.interactWithConstructs((sx + ex) / 2, (sy + ey) / 2, 130, 'lightning', 'slash');
         enemies.forEach(e => {
-          if (Math.hypot(e.x - (sx + ex) / 2, e.y - (sy + ey) / 2) <= 125) {
+          if (Math.hypot(e.x - (sx + ex) / 2, e.y - (sy + ey) / 2) <= 125 &&
+              !RPG.world.crossesBarrier(ex, ey, e.x, e.y)) {
             if (RPG.reactions) RPG.reactions.applyControlledCC(e, 'stunTimer', 0.8);
             damageEnemy(e, player.atk * 2.0, '#fde047', { isHeavy: true, element: 'lightning', actionTag: 'slash', poiseDmg: 60, prefix: '⚡' });
           }
@@ -491,7 +507,7 @@
         for (let i = st.hazards.length - 1; i >= 0; i--) {
           if (st.hazards[i].type === 'tornado') st.hazards.splice(i, 1);
         }
-        const tx = player.x + player.dirX * 115, ty = player.y + player.dirY * 115;
+        const { x: tx, y: ty } = RPG.world.aimPoint(115);
         const rad = (n.w_a3 > 0 ? 155 : 120) + n.w_a2 * 18;
         const dur = (n.w_a3 > 0 ? 5.0 : 4.2) + n.w_a2 * 0.5;
         const tor = {
@@ -522,19 +538,11 @@
     } else if (sk === 'earth') {
       SoundFX.play('stagger');
       vfx.addTrauma(0.32);
-      const bx = player.x + player.dirX * 92, by = player.y + player.dirY * 92;
-      if (n.e_b3 > 0) {
-        // 🪨 雙生晶柱：左右對稱召喚 2 根石柱封鎖路線
-        const px = -player.dirY, py = player.dirX;
-        if (RPG.reactions) {
-          RPG.reactions.spawnPillar(bx + px * 46, by + py * 46, 23);
-          RPG.reactions.spawnPillar(bx - px * 46, by - py * 46, 23);
-        }
-        vfx.spawnFloat(player.x, player.y - 30, '🪨 雙生晶柱!', '#cbd5e1');
-      } else {
-        if (RPG.reactions) RPG.reactions.spawnPillar(bx, by, n.e_a3 > 0 ? 28 : 24);
-        vfx.spawnFloat(player.x, player.y - 30, n.e_a3 > 0 ? '⛰️ 巨岩崩裂!' : '🪨 大地石柱!', '#cbd5e1');
-      }
+      const bx = (pillars[0].x + pillars[pillars.length - 1].x) / 2;
+      const by = (pillars[0].y + pillars[pillars.length - 1].y) / 2;
+      if (RPG.reactions) pillars.forEach(pl => RPG.reactions.spawnPillar(pl.x, pl.y, pl.r));
+      const title = n.e_b3 > 0 ? '🪨 雙生晶柱!' : n.e_a3 > 0 ? '⛰️ 巨岩崩裂!' : '🪨 大地石柱!';
+      vfx.spawnFloat(player.x, player.y - 30, title, '#cbd5e1');
       // 召喚瞬間的震地重擊（受 e_b2 與 e_a3 強化）
       const slamR = n.e_a3 > 0 ? 150 : (85 + n.e_b2 * 22);
       const slamMult = n.e_a3 > 0 ? 1.85 : (0.95 + n.e_b2 * 0.25);
@@ -599,7 +607,7 @@
     RPG.SoundFX.init();
     const sk = player.equippedSkills[idx];
     if (!sk) { window.openSkillModal(); return; }
-    if (player.atkCd > 0 || player.dodgeTimer > 0) RPG.InputBuffer.push('skill', idx);
+    if (player.atkCd > 0 || player.dodgeTimer > 0 || player.cds[sk] > 0) RPG.InputBuffer.push('skill', idx);
     else executeSkillSlot(idx);
   };
 

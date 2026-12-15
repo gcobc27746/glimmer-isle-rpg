@@ -263,10 +263,10 @@
     const pill = RPG.$('selftest-pill');
     if (pill) {
       if (errs.length === 0) {
-        pill.textContent = '✅ 系統自檢通過：真實彩繪世界與小地圖 / 102角色精靈 / 48招技能樹正常';
+        pill.textContent = '✓ 系統自檢通過';
         pill.style.display = 'block';
         pill.style.opacity = '1';
-        setTimeout(() => { pill.style.opacity = '0'; setTimeout(() => { pill.style.display = 'none'; }, 550); }, 3500);
+        setTimeout(() => { pill.style.opacity = '0'; setTimeout(() => { pill.style.display = 'none'; }, 550); }, 1300);
       } else {
         RPG.vfx.showToast('⚠️ 自檢異常：' + errs.join('、'), '#fca5a5');
       }

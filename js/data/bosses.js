@@ -66,7 +66,9 @@
   RPG.bosses.getNearestUndefeatedBoss = function (player) {
     const p = player || RPG.state.player;
     const defeated = new Set(p.defeatedBosses || []);
-    const candidates = RPG.data.BOSS_DEFINITIONS.filter(def => !defeated.has(def.id));
+    const progress = RPG.story.chapter(p);
+    const candidates = RPG.data.BOSS_DEFINITIONS.filter(def =>
+      !defeated.has(def.id) && RPG.story.required[def.biome] <= progress);
     if (candidates.length === 0) return null;
     // 優先選主線首領中建議等級最低者，若全破則導引隱藏首領
     const mainLeft = candidates.filter(d => !d.isSecret);
@@ -86,16 +88,8 @@
       return { stage: 4, text: '🏆 微光紀元傳奇：已討伐全部 12 位首領！' };
     }
 
-    const kills = p.totalKills || 0;
-    if (kills < 1) {
-      return { stage: 1, text: '🧭 試煉：出微光村擊敗 1 名野外敵人' };
-    }
-
-    const hasElementSkill = (p.nodes && (p.nodes.f_core > 0 || p.nodes.i_core > 0 || p.nodes.l_core > 0));
-    const hasAffixGear = RPG.equipment ? RPG.equipment.getActiveAffixes(p).size > 0 : false;
-    if (!hasElementSkill && !hasAffixGear) {
-      return { stage: 2, text: '🧭 流派啟蒙：按✨解鎖元素技能，或裝備詞條裝' };
-    }
+    const progress = RPG.story.chapter(p);
+    if (progress < 2) return { stage: progress + 1, text: '🧭 ' + RPG.story.chapters[progress].goal };
 
     const target = RPG.bosses.getNearestUndefeatedBoss(p);
     if (target) {

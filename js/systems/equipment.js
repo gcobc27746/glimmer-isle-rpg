@@ -158,6 +158,7 @@
     const player = RPG.state.player;
     const idx = player.inventory.findIndex(it => it.id === itemId);
     if (idx === -1) return false;
+    const before = RPG.story.chapter(player);
     const item = player.inventory.splice(idx, 1)[0];
     const oldItem = player.equipment[item.slot];
     player.equipment[item.slot] = item;
@@ -178,6 +179,7 @@
     }
 
     recalcPlayerStats(player);
+    RPG.story.recordProgress(player, before);
     RPG.ui.updateHUD();
     RPG.save.saveGame();
     return true;

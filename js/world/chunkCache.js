@@ -197,77 +197,68 @@
     targetCtx.restore();
   }
 
-  // 極速單次烘培單一 512×512 Chunk（純同質區塊 < 0.5ms；交界含小徑區塊 < 2ms）
-  function bakeChunkTerrain(ch) {
-    const CS = RPG.config.CHUNK_SIZE;
-    const BIOMES = RPG.config.BIOMES;
-    const wd = RPG.worldData;
-    const ox = ch.ox, oy = ch.oy;
+  // 區塊邊緣共用世界座標取樣點。先在小畫布建立權重，再以完整解析度混合地磚。
+  const CS = RPG.config.CHUNK_SIZE;
+  const blendStep = 32, gridSize = CS / blendStep + 1;
+  const weightsCanvas = document.createElement('canvas');
+  weightsCanvas.width = weightsCanvas.height = gridSize;
+  const weightsCtx = weightsCanvas.getContext('2d');
+  const layerCanvas = document.createElement('canvas');
+  layerCanvas.width = layerCanvas.height = CS;
+  const layerCtx = layerCanvas.getContext('2d');
 
-    let entry = chunkCache.get(ch.key);
-    let cv, c;
-    if (entry) {
-      cv = entry.canvas;
-      c = cv.getContext('2d');
-      c.clearRect(0, 0, CS, CS);
-    } else {
-      cv = document.createElement('canvas');
-      cv.width = CS;
-      cv.height = CS;
-      c = cv.getContext('2d');
+  function terrainFill(ctx, key, ox, oy) {
+    const rec = getTerrainRec(key);
+    if (!rec || !rec.loaded || rec.failed) return key === 'dirt' ? '#9c7c50' : RPG.config.BIOMES[key].bg;
+    const pat = ctx.createPattern(rec.img, 'repeat');
+    pat.setTransform(new DOMMatrix().translate(-ox, -oy));
+    return pat;
+  }
+
+  function drawBiomeLayers(c, ox, oy) {
+    const layers = new Map();
+    function setWeight(key, index, alpha) {
+      if (!layers.has(key)) layers.set(key, weightsCtx.createImageData(gridSize, gridSize));
+      layers.get(key).data[index] = alpha;
     }
-
-    // 1. 鋪滿主生態無縫手繪底紋（512 為 256 整數倍，跨 Chunk 天然像素對齊！）
-    const baseBiome = (ch.biome === 'ocean') ? 'meadow' : (ch.biome || 'meadow');
-    const baseRec = getTerrainRec(baseBiome);
-    if (baseRec && baseRec.loaded && !baseRec.failed) {
-      const pat = c.createPattern(baseRec.img, 'repeat');
-      c.fillStyle = pat;
-      c.fillRect(0, 0, CS, CS);
-    } else {
-      c.fillStyle = (BIOMES[baseBiome] || BIOMES.meadow).bg;
-      c.fillRect(0, 0, CS, CS);
+    for (let j = 0; j < gridSize; j++) for (let i = 0; i < gridSize; i++) {
+      const sample = sampleBiomeBlend(ox + i * blendStep, oy + j * blendStep);
+      const idx = (j * gridSize + i) * 4 + 3;
+      const alpha = Math.round(sample.weight * 255);
+      setWeight(sample.primary, idx, 255 - alpha);
+      if (alpha) setWeight(sample.secondary, idx, alpha);
     }
-
-    // 2. 快速同質檢測（先檢四角＋中心：若完全不靠近生態邊界，直接跳過混合迴圈！）
-    const probePts = [
-      [ox, oy], [ox + CS, oy], [ox, oy + CS], [ox + CS, oy + CS], [ox + CS / 2, oy + CS / 2]
-    ];
-    let needsBlend = false;
-    for (let pi = 0; pi < probePts.length; pi++) {
-      const sp = sampleBiomeBlend(probePts[pi][0], probePts[pi][1]);
-      if (sp.primary !== baseBiome || (sp.secondary && sp.weight > 0.04)) {
-        needsBlend = true;
+    c.save();
+    for (const [key, weights] of layers) {
+      if (layers.size === 1) {
+        c.fillStyle = terrainFill(c, key, ox, oy);
+        c.fillRect(0, 0, CS, CS);
         break;
       }
+      weightsCtx.putImageData(weights, 0, 0);
+      layerCtx.globalCompositeOperation = 'copy';
+      layerCtx.drawImage(weightsCanvas, -blendStep / 2, -blendStep / 2, CS + blendStep, CS + blendStep);
+      layerCtx.globalCompositeOperation = 'source-in';
+      layerCtx.fillStyle = terrainFill(layerCtx, key, ox, oy);
+      layerCtx.fillRect(0, 0, CS, CS);
+      c.globalCompositeOperation = 'lighter';
+      c.drawImage(layerCanvas, 0, 0);
     }
+    c.restore();
+  }
 
-    if (needsBlend) {
-      // 6×6 大半徑柔邊混合（比 11×11 快 4 倍且過渡更絲滑）
-      const step = 112;
-      for (let gy = -48; gy <= CS + 48; gy += step) {
-        for (let gx = -48; gx <= CS + 48; gx += step) {
-          const wx = ox + gx, wy = oy + gy;
-          const sample = sampleBiomeBlend(wx, wy);
-          if (sample.primary !== baseBiome && sample.primary !== 'ocean') {
-            splatTexture(c, wx, wy, gx, gy, 118, sample.primary, 0.92);
-          }
-          if (sample.secondary && sample.secondary !== 'ocean' && sample.weight > 0.06) {
-            const jx = (smoothNoise2D(wx * 0.02, wy * 0.02, 211) - 0.5) * 32;
-            const jy = (smoothNoise2D(wx * 0.02, wy * 0.02, 223) - 0.5) * 32;
-            const rJit = 92 + smoothNoise2D(wx * 0.015, wy * 0.015, 229) * 44;
-            splatTexture(c, wx + jx, wy + jy, gx + jx, gy + jy, rJit, sample.secondary, sample.weight);
-          }
-        }
-      }
-    }
-
+  function bakeChunkTerrain(ch) {
+    const wd = RPG.worldData;
+    const ox = ch.ox, oy = ch.oy;
+    let entry = chunkCache.get(ch.key);
+    const cv = entry ? entry.canvas : document.createElement('canvas');
+    if (!entry) cv.width = cv.height = CS;
+    const c = cv.getContext('2d');
+    c.clearRect(0, 0, CS, CS);
+    drawBiomeLayers(c, ox, oy);
     // 3. 極速無縫泥土小徑（直接以 dirt.jpg CanvasPattern 雙層柔邊筆劃繪製，比逐點蓋章快 50 倍且無顆粒感！）
     if (wd) {
-      const dirtRec = getTerrainRec('dirt');
-      const dirtFill = (dirtRec && dirtRec.loaded && !dirtRec.failed)
-        ? c.createPattern(dirtRec.img, 'repeat')
-        : '#9c7c50';
+      const dirtFill = terrainFill(c, 'dirt', ox, oy);
 
       const drawTrailGroup = (trails, outerW, innerW, outerAlpha, innerAlpha, dashed) => {
         c.save();
@@ -288,15 +279,7 @@
           const pad = outerW + 20;
           if (maxX < ox - pad || minX > ox + CS + pad || maxY < oy - pad || minY > oy + CS + pad) continue;
 
-          c.beginPath();
-          c.moveTo(pts[0][0] - ox, pts[0][1] - oy);
-          for (let i = 1; i < pts.length; i++) {
-            const prev = pts[i - 1], cur = pts[i];
-            const midX = (prev[0] + cur[0]) / 2 - ox, midY = (prev[1] + cur[1]) / 2 - oy;
-            c.quadraticCurveTo(prev[0] - ox, prev[1] - oy, midX, midY);
-          }
-          const last = pts[pts.length - 1];
-          c.lineTo(last[0] - ox, last[1] - oy);
+          traceTrail(c, pts, ox, oy, 1);
 
           if (dashed) c.setLineDash([42, 26]);
           c.globalAlpha = outerAlpha;
@@ -386,6 +369,23 @@
     if (bestCh) bakeChunkTerrain(bestCh);
   }
 
+  // 只將轉彎處略作圓角，避免彎道切過牆角或脫離道路加速範圍。
+  function traceTrail(c, pts, ox, oy, scale) {
+    c.beginPath();
+    c.moveTo((pts[0][0] - ox) * scale, (pts[0][1] - oy) * scale);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const [x, y] = pts[i];
+      const from = pts[i - 1], to = pts[i + 1];
+      const a = Math.min(0.5, 48 / Math.hypot(from[0] - x, from[1] - y));
+      const b = Math.min(0.5, 48 / Math.hypot(to[0] - x, to[1] - y));
+      c.lineTo((x - ox + (from[0] - x) * a) * scale, (y - oy + (from[1] - y) * a) * scale);
+      c.quadraticCurveTo((x - ox) * scale, (y - oy) * scale,
+        (x - ox + (to[0] - x) * b) * scale, (y - oy + (to[1] - y) * b) * scale);
+    }
+    const last = pts[pts.length - 1];
+    c.lineTo((last[0] - ox) * scale, (last[1] - oy) * scale);
+  }
+
   function resolvePropAssetKey(prop) {
     if (prop._assetKey) return prop._assetKey;
     const b = prop.biome || 'meadow';
@@ -433,6 +433,7 @@
   }
 
   RPG.mapAssets = {
+    traceTrail,
     beginFrame,
     preloadAssets,
     getTerrainRec,

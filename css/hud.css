@@ -132,18 +132,33 @@
 }
 
 #quest-pill {
+  text-align: left;
+  cursor: pointer;
   padding: 6px 12px;
   font-size: 11px;
   font-weight: 500;
   color: var(--text-primary);
   width: fit-content;
   max-width: min(320px, 64vw);
-  white-space: nowrap;
+  white-space: normal;
   overflow: hidden;
   text-overflow: ellipsis;
   border-radius: var(--radius-md);
   border-left: 2px solid rgba(224, 164, 75, 0.55);
 }
+
+#quest-pill:hover { border-color: var(--accent); }
+#travel-hint {
+  align-self: flex-start;
+  max-width: min(248px, 58vw);
+  border-radius: var(--radius-md);
+  padding: 5px 9px;
+  font-size: 11px;
+  color: #ffe1a8;
+  pointer-events: none;
+}
+#travel-hint:empty { display: none; }
+#travel-hint.locked { color: #f1dfff; border-color: #bc96ed; background: rgba(37, 23, 55, 0.94); }
 
 /* 右上小地圖與工具列（古圖羅盤框線） */
 #hud-right {
@@ -296,7 +311,7 @@
   top: calc(env(safe-area-inset-top, 0px) + 104px);
   left: 50%;
   transform: translateX(-50%);
-  z-index: 40;
+  z-index: 65;
   pointer-events: none;
   display: flex;
   flex-direction: column;
@@ -320,7 +335,7 @@
 
 #selftest-pill {
   position: fixed;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 76px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 166px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 45;
@@ -332,7 +347,8 @@
   border-radius: var(--radius-md);
   font-size: 11px;
   font-weight: 500;
-  white-space: nowrap;
+  max-width: 90vw;
+  text-align: center;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
   transition: opacity 0.4s var(--ease);
   display: none;
@@ -650,6 +666,17 @@
 
 .cd-mask.show { display: flex; }
 
+@media (max-width: 450px) {
+  #left-hud-col { min-width: 0; gap: 5px; }
+  #status-card { padding: 7px; }
+  .stat-pill { padding: 3px 1px; gap: 1px; }
+  .stats-mini { gap: 3px; }
+  .mini-btns { flex-wrap: wrap; max-width: 104px; justify-content: flex-end; }
+  #quest-pill, #travel-hint { max-width: 100%; padding: 5px 7px; }
+  #toast-box { top: calc(env(safe-area-inset-top, 0px) + 184px); gap: 3px; }
+  .toast-item { padding: 4px 8px; font-size: 11px; }
+}
+
 /* 橫式小螢幕緊湊 HUD（同樣維持 4px 網格） */
 @media (orientation: landscape) and (max-height: 520px) {
   #hud-top { padding: calc(env(safe-area-inset-top, 0px) + 8px) calc(env(safe-area-inset-right, 0px) + 8px) 0 calc(env(safe-area-inset-left, 0px) + 8px); }
@@ -661,6 +688,7 @@
   .stat-pill { padding: 2px 4px; }
   #quest-pill { max-width: min(320px, 58vw); padding: 4px 8px; font-size: 10px; }
   #minimap-box { width: 64px; height: 64px; }
+  #selftest-pill { bottom: 16px; }
   #joy-zone { width: 88px; height: 88px; }
   #joy-knob { width: 36px; height: 36px; }
   .act-btn { width: 44px; height: 44px; border-radius: var(--radius-md); }
