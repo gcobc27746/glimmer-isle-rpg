@@ -186,30 +186,24 @@
       });
       ctx.clip();
 
-      // 1.1 離屏快取 Chunk 地表渲染（僅繪製視野內 Chunk + 每幀最多烘培 1 塊 + 閒置幀預先烘培相鄰區塊，徹底消滅移動卡頓！）
-      if (RPG.mapAssets && RPG.mapAssets.beginFrame) RPG.mapAssets.beginFrame();
-      active.forEach(ch => {
-        if (ch.ox + CHUNK_SIZE < minX || ch.ox > maxX || ch.oy + CHUNK_SIZE < minY || ch.oy > maxY) return;
-        if (RPG.mapAssets && RPG.mapAssets.getChunkTerrainCanvas) {
-          const tc = RPG.mapAssets.getChunkTerrainCanvas(ch, true);
-          if (tc) {
-            ctx.drawImage(tc, ch.ox, ch.oy, CHUNK_SIZE + 1, CHUNK_SIZE + 1);
-            return;
-          }
-          const pat = RPG.mapAssets.getMainPattern(ctx, ch.biome === 'ocean' ? 'meadow' : ch.biome);
-          if (pat) {
-            ctx.fillStyle = pat;
-            ctx.fillRect(ch.ox, ch.oy, CHUNK_SIZE + 1, CHUNK_SIZE + 1);
-            return;
-          }
+      // 以實際視窗決定要畫的地磚，讓相鄰塊在裝置像素上共用同一條邊。
+      // 沒有額外的 1px 拉伸，超寬視窗也不受物件載入半徑限制。
+      RPG.mapAssets.beginFrame();
+      const left = camera.x - sx, top = camera.y - sy;
+      const px = x => Math.round((x - left) * st.dpr);
+      const py = y => Math.round((y - top) * st.dpr);
+      ctx.save();
+      ctx.resetTransform();
+      for (let cx = Math.floor(left / CHUNK_SIZE); cx * CHUNK_SIZE < left + st.viewW; cx++) {
+        for (let cy = Math.floor(top / CHUNK_SIZE); cy * CHUNK_SIZE < top + st.viewH; cy++) {
+          const ox = cx * CHUNK_SIZE, oy = cy * CHUNK_SIZE;
+          const tile = RPG.mapAssets.getChunkTerrainCanvas({ key: cx + ',' + cy, cx, cy, ox, oy });
+          const x = px(ox), y = py(oy);
+          ctx.drawImage(tile, x, y, px(ox + CHUNK_SIZE) - x, py(oy + CHUNK_SIZE) - y);
         }
-        const bCfg = BIOMES[ch.biome] || BIOMES.meadow;
-        ctx.fillStyle = bCfg.bg;
-        ctx.fillRect(ch.ox, ch.oy, CHUNK_SIZE + 1, CHUNK_SIZE + 1);
-      });
-      if (RPG.mapAssets && RPG.mapAssets.prebakeOneAhead) {
-        RPG.mapAssets.prebakeOneAhead(active, player.x, player.y);
       }
+      ctx.restore();
+      RPG.mapAssets.prebakeOneAhead(active, player.x, player.y);
 
       // 1.6 內陸湖泊（三層漸變岸緣＋波光）
       wd.LAKES.forEach(lk => {
@@ -436,8 +430,7 @@
       if (ch.settlement) {
         const s = ch.settlement;
         if (s.type === 'open_village') {
-          const huts = [[-138, -96], [128, -106], [-146, 106]];
-          huts.forEach(([hx, hy]) => {
+          s.cottages.forEach(([hx, hy]) => {
             const bx = s.x + hx, by = s.y + hy;
             yDrawables.push({
               y: by + 26,
@@ -449,6 +442,11 @@
                   ctx.drawImage(img, bx - 56, by - 78, 112, 112);
                 } else {
                   ctx.fillStyle = '#92400e'; ctx.fillRect(bx - 24, by - 18, 48, 34);
+                }
+                const flowers = mapA.getPropImg('bush_flower');
+                if (flowers) {
+                  ctx.drawImage(flowers, bx - 56, by - 9, 43, 43);
+                  ctx.drawImage(flowers, bx - 31, by + 9, 30, 30);
                 }
               }
             });

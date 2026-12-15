@@ -14,6 +14,7 @@
     ruin_wall: { name: '遺跡斷垣', color: '#8b99ab' },
     canyon: { name: '峽谷岩壁', color: '#a65c26' },
     fence: { name: '木柵欄', color: '#c89254' },
+    cottage: { name: '村屋', color: '#9f5236' },
     stone: { name: '石砌城牆', color: '#a9b5c2' },
     hedge: { name: '荊棘樹籬', color: '#395226' },
     ice: { name: '冰晶牆', color: '#8be5ff' }
@@ -114,6 +115,7 @@
 
   function getWallAt(wx, wy, r = 0) {
     return segmentAt(RPG.worldData.WALLS, wx, wy, r) ||
+      segmentAt(RPG.worldData.BUILDINGS, wx, wy, r) ||
       segmentAt(RPG.worldData.MOUNTAIN_BARRIERS, wx, wy, r);
   }
 
@@ -156,7 +158,8 @@
       }
       return false;
     };
-    return checkList(RPG.worldData.MAIN_TRAILS, 36 + pad) || checkList(RPG.worldData.SIDE_TRAILS, 28 + pad);
+    return checkList(RPG.worldData.MAIN_TRAILS, 36 + pad) || checkList(RPG.worldData.SIDE_TRAILS, 28 + pad) ||
+      checkList(RPG.worldData.FOOTPATHS, 21 + pad);
   }
 
   // 取得座標對應的 16 大階梯區域與建議等級

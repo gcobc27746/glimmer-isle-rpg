@@ -45,7 +45,7 @@ function walk(points) {
 test('permanent terrain, every wall, water crossings, safe points and generated props', () => {
   p.defeatedBosses = bosses.map(b => b.id);
   loadWorld();
-  for (const w of [...map.WALLS, ...map.MOUNTAIN_BARRIERS]) {
+  for (const w of [...map.WALLS, ...map.MOUNTAIN_BARRIERS, ...map.BUILDINGS]) {
     const x = (w.x1 + w.x2) / 2, y = (w.y1 + w.y2) / 2;
     assert(world.isBlocked(x, y, p.r), w.style);
     assert(world.crossesBarrier(x - 40, y, x + 40, y));
@@ -59,7 +59,7 @@ test('permanent terrain, every wall, water crossings, safe points and generated 
   assert(terrain.isTerrainBlocked(8000, 8000, 17));
   for (const lake of map.LAKES) assert.equal(terrain.isTerrainBlocked(lake.x, lake.y, 17), !lake.frozen);
   for (const b of map.BRIDGES) walk([[b.x1, b.y1], [b.x2, b.y2]]);
-  for (const route of [...map.MAIN_TRAILS, ...map.SIDE_TRAILS]) walk(route);
+  for (const route of [...map.MAIN_TRAILS, ...map.SIDE_TRAILS, ...map.FOOTPATHS]) walk(route);
   for (const ch of state.chunks.values()) {
     if (ch.settlement) {
       const s = ch.settlement;
@@ -128,19 +128,26 @@ test('full campaign is walkable in order, secrets optional, cached entities foll
   const [east, port, south, west, swamp] = map.MAIN_TRAILS;
   const [, star, pirate, scorpion, witch, voidTrail, dragon, ghost] = map.SIDE_TRAILS;
   const across = i => [map.BRIDGES[i].x2, map.BRIDGES[i].y2];
+  const untilJunction = (route, branch) => {
+    const i = route.findIndex(([x, y]) => x === branch[0][0] && y === branch[0][1]);
+    assert(i >= 0, 'missing junction ' + branch[0]);
+    return route.slice(0, i);
+  };
+  const toPort = [...untilJunction(east, port), ...untilJunction(port, pirate), pirate[0]];
+  const toSwamp = untilJunction(west, swamp);
   // Routes from the village via trails and the final off-road approaches to each arena.
   const routes = {
     boss_forest: [...east, [3850, -2950], [4150, -3020]],
-    boss_delta: [...east.slice(0, 4), ...port.slice(0, 4), [4350, -150]],
+    boss_delta: [...toPort, [4350, -150]],
     boss_desert: [...south, ...scorpion],
-    boss_swamp: [...west.slice(0, 2), ...swamp.slice(0, 2), ...witch],
+    boss_swamp: [...toSwamp, ...untilJunction(swamp, witch), ...witch],
     boss_tundra: [...west.slice(0, -2), [-2080, -3520], [-2750, -3440]],
     boss_volcano: [...west, [580, -3950], [660, -4070], [1240, -4030]],
-    boss_ruins: [...west.slice(0, 2), ...swamp, [-1180, 2200], [-1460, 2500]],
+    boss_ruins: [...toSwamp, ...swamp, [-1180, 2200], [-1460, 2500]],
     boss_star: [...east, ...star, across(6), [5110, -4780], [5390, -4830]],
     boss_dragon: [...west, ...dragon, across(8)],
-    boss_pirate: [...east.slice(0, 4), ...port.slice(0, 4), ...pirate, across(4), [6190, 960], [6440, 975]],
-    boss_ghost: [...west.slice(0, 2), ...swamp, ...ghost, across(5)],
+    boss_pirate: [...toPort, ...pirate.slice(1), across(4), [6190, 960], [6440, 975]],
+    boss_ghost: [...toSwamp, ...swamp, ...ghost, across(5)],
     boss_void: [...west.slice(0, -2), ...voidTrail, across(7)]
   };
   loadWorld();

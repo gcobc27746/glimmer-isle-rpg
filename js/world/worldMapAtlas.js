@@ -1,8 +1,7 @@
 (function (RPG) {
   'use strict';
 
-  // 真實世界離屏彩繪地圖快取（由實際 worldMapData + sampleBiomeBlend + 手繪無縫地磚 1:1 烘培）
-  // 同時供應「右上 HUD 小地圖」與「世界全圖彈窗」，100% 離線 file:// 相容（零 getImageData / toDataURL）
+  // 世界地圖和小地圖共用場景的地表混合與道路座標。
   const BOUNDS = {
     minX: -6200,
     maxX: 8200,
@@ -16,81 +15,13 @@
   const ATLAS_H = Math.round(WORLD_H * SCALE);
 
   let atlasCanvas = null;
+  const mainland = document.createElement('canvas');
+  mainland.width = mainland.height = RPG.config.CHUNK_SIZE;
   let bakedVersion = -1;
   let lastBakeTime = 0;
 
-  // 專用柔邊紋理筆刷（48×48，快速且 100% file:// 安全）
-  const BRUSH_SZ = 48;
-  const brushCv = document.createElement('canvas');
-  brushCv.width = BRUSH_SZ;
-  brushCv.height = BRUSH_SZ;
-  const brushCtx = brushCv.getContext('2d');
-
-  const maskCv = document.createElement('canvas');
-  maskCv.width = BRUSH_SZ;
-  maskCv.height = BRUSH_SZ;
-  const maskCtx = maskCv.getContext('2d');
-  (function initMask() {
-    const g = maskCtx.createRadialGradient(BRUSH_SZ / 2, BRUSH_SZ / 2, BRUSH_SZ * 0.12, BRUSH_SZ / 2, BRUSH_SZ / 2, BRUSH_SZ * 0.5);
-    g.addColorStop(0, 'rgba(0,0,0,1)');
-    g.addColorStop(0.55, 'rgba(0,0,0,0.85)');
-    g.addColorStop(0.84, 'rgba(0,0,0,0.32)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    maskCtx.fillStyle = g;
-    maskCtx.fillRect(0, 0, BRUSH_SZ, BRUSH_SZ);
-  })();
-
-  const atlasPatterns = {};
-  const brushPatterns = {};
-
   function toAx(wx) { return (wx - BOUNDS.minX) * SCALE; }
   function toAy(wy) { return (wy - BOUNDS.minY) * SCALE; }
-
-  function getScaledPattern(ctx, store, key) {
-    const rec = RPG.mapAssets && RPG.mapAssets.getTerrainRec ? RPG.mapAssets.getTerrainRec(key) : null;
-    if (!rec || !rec.loaded || rec.failed) return null;
-    if (!store[rec.key]) {
-      store[rec.key] = ctx.createPattern(rec.img, 'repeat');
-    }
-    return store[rec.key];
-  }
-
-  function splatAtlasTexture(c, ax, ay, rad, key, alpha) {
-    if (alpha <= 0.02) return;
-    const BIOMES = RPG.config.BIOMES;
-    const pat = getScaledPattern(brushCtx, brushPatterns, key);
-    const fallback = key === 'plaza' ? '#b3a388' : (key === 'dirt' ? '#9c7c50' : ((BIOMES[key] || BIOMES.meadow).bg));
-
-    brushCtx.save();
-    brushCtx.globalCompositeOperation = 'source-over';
-    brushCtx.clearRect(0, 0, BRUSH_SZ, BRUSH_SZ);
-    if (pat) {
-      // 將 256px 原地磚縮放至 0.32 倍（約 82px/磚），在地圖縮放視角呈現細緻手繪肌理
-      const texScale = 0.32;
-      const tilePx = 256 * texScale;
-      const ratio = (rad * 2) / BRUSH_SZ;
-      const offX = -((((ax - rad) % tilePx) + tilePx) % tilePx);
-      const offY = -((((ay - rad) % tilePx) + tilePx) % tilePx);
-      brushCtx.save();
-      brushCtx.scale(1 / ratio, 1 / ratio);
-      brushCtx.translate(offX, offY);
-      brushCtx.scale(texScale, texScale);
-      brushCtx.fillStyle = pat;
-      brushCtx.fillRect(-offX / texScale - 256, -offY / texScale - 256, (rad * 2) / texScale + 512, (rad * 2) / texScale + 512);
-      brushCtx.restore();
-    } else {
-      brushCtx.fillStyle = fallback;
-      brushCtx.fillRect(0, 0, BRUSH_SZ, BRUSH_SZ);
-    }
-    brushCtx.globalCompositeOperation = 'destination-in';
-    brushCtx.drawImage(maskCv, 0, 0);
-    brushCtx.restore();
-
-    c.save();
-    c.globalAlpha = Math.min(1, alpha);
-    c.drawImage(brushCv, ax - rad, ay - rad, rad * 2, rad * 2);
-    c.restore();
-  }
 
   function drawOceanAndCoast(c, wd) {
     // 1. 與 #worldMapCanvas 完全無縫一致的深海基底（完全消除外框色差）
@@ -137,60 +68,23 @@
     c.fill();
   }
 
+  function mainlandPath(c, wd, pad = 0) {
+    c.beginPath();
+    for (const s of wd.MAINLAND_SHAPES) {
+      c.moveTo(toAx(s.x + s.rx + pad), toAy(s.y));
+      c.ellipse(toAx(s.x), toAy(s.y), (s.rx + pad) * SCALE, (s.ry + pad) * SCALE, 0, 0, Math.PI * 2);
+    }
+  }
+
   function drawBiomes(c, wd) {
     const BIOMES = RPG.config.BIOMES;
-    const ma = RPG.mapAssets;
-    const ter = RPG.terrain;
-
-    // 1. 主大陸裁切並填入無縫草原基底 + 真實 noise 生態混合貼圖
+    // 在一張小畫布上合成陸地後只裁切一次，避免手機反覆處理重疊海岸線。
+    const extent = Math.max(WORLD_W, WORLD_H);
+    RPG.mapAssets.drawBiomeLayers(mainland.getContext('2d'), BOUNDS.minX, BOUNDS.minY, mainland.width / extent);
     c.save();
-    c.beginPath();
-    for (let i = 0; i < wd.MAINLAND_SHAPES.length; i++) {
-      const s = wd.MAINLAND_SHAPES[i];
-      c.moveTo(toAx(s.x) + s.rx * SCALE, toAy(s.y));
-      c.ellipse(toAx(s.x), toAy(s.y), s.rx * SCALE, s.ry * SCALE, 0, 0, Math.PI * 2);
-    }
+    mainlandPath(c, wd);
     c.clip();
-
-    // 主大陸基底底紋（meadow）
-    const basePat = getScaledPattern(c, atlasPatterns, 'meadow');
-    if (basePat) {
-      c.save();
-      c.scale(0.32, 0.32);
-      c.fillStyle = basePat;
-      c.fillRect(0, 0, ATLAS_W / 0.32, ATLAS_H / 0.32);
-      c.restore();
-    } else {
-      c.fillStyle = BIOMES.meadow.bg;
-      c.fillRect(0, 0, ATLAS_W, ATLAS_H);
-    }
-
-    // 沿主大陸格網採樣真實 sampleBiomeBlend(wx, wy)，以柔邊手繪地磚 1:1 還原生態過渡帶
-    const stepWu = 260;
-    const radPx = 28;
-    for (let wy = -4900; wy <= 3800; wy += stepWu) {
-      for (let wx = -4300; wx <= 5500; wx += stepWu) {
-        if (!ter.isOnMainland(wx, wy)) continue;
-        const sp = ma.sampleBiomeBlend(wx, wy);
-        const ax = toAx(wx), ay = toAy(wy);
-        if (sp.primary && sp.primary !== 'meadow' && sp.primary !== 'ocean') {
-          splatAtlasTexture(c, ax, ay, radPx, sp.primary, 0.94);
-        }
-        if (sp.secondary && sp.secondary !== 'ocean' && sp.weight > 0.08) {
-          splatAtlasTexture(c, ax, ay, radPx * 0.9, sp.secondary, sp.weight * 0.95);
-        }
-      }
-    }
-
-    // 主大陸內緣輕微海岸暗邊，增加立體陸塊感
-    c.strokeStyle = 'rgba(26, 20, 14, 0.24)';
-    c.lineWidth = 2.4;
-    for (let i = 0; i < wd.MAINLAND_SHAPES.length; i++) {
-      const s = wd.MAINLAND_SHAPES[i];
-      c.beginPath();
-      c.ellipse(toAx(s.x), toAy(s.y), s.rx * SCALE, s.ry * SCALE, 0, 0, Math.PI * 2);
-      c.stroke();
-    }
+    c.drawImage(mainland, 0, 0, extent * SCALE, extent * SCALE);
     c.restore();
 
     // 2. 五座跨海外島各自套用真實無縫地磚紋理
@@ -200,13 +94,10 @@
       c.beginPath();
       c.ellipse(toAx(isl.x), toAy(isl.y), isl.rx * SCALE, isl.ry * SCALE, 0, 0, Math.PI * 2);
       c.clip();
-      const pat = getScaledPattern(c, atlasPatterns, isl.biome);
+      const pat = RPG.mapAssets.getMainPattern(c, isl.biome, 0.32);
       if (pat) {
-        c.save();
-        c.scale(0.32, 0.32);
         c.fillStyle = pat;
-        c.fillRect((toAx(isl.x) - isl.rx * SCALE - 8) / 0.32, (toAy(isl.y) - isl.ry * SCALE - 8) / 0.32, (isl.rx * 2 * SCALE + 16) / 0.32, (isl.ry * 2 * SCALE + 16) / 0.32);
-        c.restore();
+        c.fillRect(toAx(isl.x) - isl.rx * SCALE - 8, toAy(isl.y) - isl.ry * SCALE - 8, isl.rx * 2 * SCALE + 16, isl.ry * 2 * SCALE + 16);
       } else {
         c.fillStyle = (BIOMES[isl.biome] || BIOMES.meadow).bg;
         c.fillRect(toAx(isl.x) - isl.rx * SCALE, toAy(isl.y) - isl.ry * SCALE, isl.rx * 2 * SCALE, isl.ry * 2 * SCALE);
@@ -222,20 +113,20 @@
   }
 
   function drawTrailsAndPlazas(c, wd) {
-    const dirtPat = getScaledPattern(c, atlasPatterns, 'dirt');
     const drawGroup = (trails, outerW, innerW, outerAlpha, innerAlpha, dashed) => {
       c.save();
       c.lineCap = 'round';
       c.lineJoin = 'round';
       for (let t = 0; t < trails.length; t++) {
         RPG.mapAssets.traceTrail(c, trails[t], BOUNDS.minX, BOUNDS.minY, SCALE);
+        c.globalAlpha = 1;
         if (dashed) c.setLineDash([6, 5]);
         // 柔和深色外廓，讓道路在任何地貌上都清晰可辨
         c.strokeStyle = 'rgba(42, 30, 18, ' + (outerAlpha * 0.55) + ')';
         c.lineWidth = outerW + 1.8;
         c.stroke();
 
-        c.strokeStyle = dirtPat || '#a8895c';
+        c.strokeStyle = '#a8895c';
         c.globalAlpha = outerAlpha;
         c.lineWidth = outerW;
         c.stroke();
@@ -258,20 +149,22 @@
     drawGroup(wd.MAIN_TRAILS, 7.6, 4.8, 0.55, 0.92, false);
     drawGroup(wd.SIDE_TRAILS, 5.0, 3.0, 0.38, 0.70, true);
 
-    // 9 座安全聚落石板廣場
-    const settlements = wd.SETTLEMENTS || [];
-    for (let i = 0; i < settlements.length; i++) {
-      const s = settlements[i];
+    // 城鎮對齊四面圍牆，營地保留土面。小屋只標出屋基以免蓋住出入口。
+    for (const s of wd.SETTLEMENTS) {
       const ax = toAx(s.x), ay = toAy(s.y);
-      const r = Math.max(12, s.radius * 0.95 * SCALE);
-      splatAtlasTexture(c, ax, ay, r, 'plaza', 0.96);
-      c.save();
+      const r = s.radius * 0.58 * SCALE;
+      const camp = s.type === 'camp';
+      c.fillStyle = camp ? '#9c7c50' : '#b3a388';
       c.strokeStyle = 'rgba(232, 214, 178, 0.45)';
       c.lineWidth = 1.4;
       c.beginPath();
-      c.arc(ax, ay, r * 0.72, 0, Math.PI * 2);
-      c.stroke();
-      c.restore();
+      if (s.type === 'town') c.rect(ax - r, ay - r, r * 2, r * 2);
+      else c.arc(ax, ay, r, 0, Math.PI * 2);
+      c.fill(); c.stroke();
+      for (const [dx, dy] of s.cottages || []) {
+        c.fillStyle = RPG.terrain.walls.cottage.color;
+        c.fillRect(toAx(s.x + dx) - 4, toAy(s.y + dy) - 3, 8, 6);
+      }
     }
   }
 
@@ -371,6 +264,8 @@
     c.save();
     c.lineCap = 'round';
     c.lineJoin = 'round';
+    mainlandPath(c, wd, 46);
+    c.clip();
     for (let i = 0; i < wd.RIVERS.length; i++) {
       const rv = wd.RIVERS[i];
       const hw = rv.halfW * SCALE;
